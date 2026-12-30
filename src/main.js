@@ -3,16 +3,20 @@ import { PALETTE, SHARED_UNIFORMS } from './shaders.js';
 import { BoilingParticleSystem } from './particles.js';
 import { PinballPhysics } from './physics.js';
 import { PinballTableView } from './table.js';
+import { MAP_ORDER } from './maps.js';
 import { SFX } from './audio.js';
 
 function initApp() {
   const canvas = document.getElementById('game-canvas');
+  const scoreCardEl = document.getElementById('score-card');
   const scoreEl = document.getElementById('hud-score');
   const bestEl = document.getElementById('hud-best');
   const multEl = document.getElementById('hud-mult');
   const comboEl = document.getElementById('hud-combo');
   const ballsEl = document.getElementById('hud-balls');
   const statusPillEl = document.getElementById('hud-status');
+  const mapSwitcherEl = document.getElementById('map-switcher');
+  const mapButtons = mapSwitcherEl ? Array.from(mapSwitcherEl.querySelectorAll('.map-pill')) : [];
   const launchBtn = document.getElementById('launch-btn');
   const sfxBtn = document.getElementById('sfx-btn');
   const camBtn = document.getElementById('cam-btn');
@@ -47,10 +51,10 @@ function initApp() {
 
   const scene = new THREE.Scene();
 
-  const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 220);
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 260);
   let cameraMode = 'dynamic';
 
-  // Hitstop & Camera Shake State
+  // Hitstop, Camera Shake & HUD Pulse State
   let hitstopTimer = 0;
   let shakeTrauma = 0;
   let shakeKickX = 0;
@@ -59,10 +63,13 @@ function initApp() {
   let veilAlpha = 0;
   let veilColor = '#FFE600';
   let statusBannerTimer = 0;
+  let scorePopTimer = 0;
+  let lastBubblePopSfxMs = 0;
+  let lastCaptiveTargetMs = 0;
+  let lastSpinnerPillMs = 0;
 
-  // 10-Type Event-Driven Boiling Particle System (ZERO random idle particles!)
+  // 15-Type Event-Driven Boiling Particle System (ZERO random idle particles!)
   const particles = new BoilingParticleSystem(scene);
-  particles.onBubblePop = () => SFX.play('bubble_pop', 0.8);
 
   function addImpactJuice({
     hitstop = 0.024,
@@ -77,7 +84,7 @@ function initApp() {
     shakeTrauma = Math.min(1.0, shakeTrauma + trauma);
     shakeKickX += kickX;
     shakeKickZ += kickZ;
-    zoomPunch = Math.min(2.2, zoomPunch + zoom);
+    zoomPunch = Math.min(2.4, zoomPunch + zoom);
     if (flashColor && flashAlpha > veilAlpha) {
       veilColor = flashColor;
       veilAlpha = flashAlpha;
@@ -92,16 +99,43 @@ function initApp() {
     statusBannerTimer = duration;
   }
 
+  function syncMapButtons(activeId) {
+    for (const btn of mapButtons) {
+      const isMatch = btn.dataset.map === activeId;
+      btn.classList.toggle('is-active', isMatch);
+      btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+    }
+  }
+
+  // Camera Rig State (dynamically computed per mapConfig!)
+  const baseCamPos = new THREE.Vector3();
+  const baseCamLook = new THREE.Vector3();
+  const curLook = new THREE.Vector3(1.0, 0, 1.5);
+  const curPos = new THREE.Vector3(1.0, 34, 24);
+
   let tableView = null;
+  let initialized = false;
+
   const physics = new PinballPhysics({
     onBallSpawn(ball) { tableView?.addBallMesh(ball); },
     onBallRemove(ball) { tableView?.removeBallMesh(ball); },
+    onMapChange(mapConfig) {
+      particles.clear?.();
+      tableView?.rebuild();
+      syncMapButtons(mapConfig.id);
+      computeBaseCamera();
+      curPos.copy(baseCamPos);
+      curLook.copy(baseCamLook);
+      if (initialized) {
+        showStatusPill(`${mapConfig.name} TABLE`, mapConfig.id === 'giant' ? '#FF006E' : '#00D4FF', 1.4);
+      }
+      updateHud();
+    },
     onReset() {
       tableView?.syncAllBalls();
       gameOverOverlay.hidden = true;
       hintBar.classList.remove('is-hidden');
-      statusPillEl.hidden = true;
-      statusBannerTimer = 0;
+      if (statusBannerTimer <= 0) statusPillEl.hidden = true;
       updateHud();
     },
     onPlungerRelease(x, z, power) {
@@ -111,7 +145,10 @@ function initApp() {
       hintBar.classList.add('is-hidden');
     },
     onBumperHit(x, z, color, intensity = 1, nx = 0, nz = 0) {
-      particles.emitBumperBurst(x, z, color, intensity);
+      const cfg = physics.mapConfig;
+      const hitBm = physics.bumpers.find((b) => Math.hypot(b.x - x, b.z - z) < 0.8);
+      const y = hitBm?.deck === 1 && cfg?.upperDeck ? cfg.upperDeck.y + 0.65 : 0.65;
+      particles.emitBumperBurst(x, z, color, intensity, y);
       haptic(16);
       addImpactJuice({
         hitstop: 0.032,
@@ -162,11 +199,120 @@ function initApp() {
       addImpactJuice({ hitstop: 0.012, trauma: 0.16, zoom: 0.2 });
     },
     onMultiplierUp(mult) {
-      particles.emitBumperBurst(0, -20.8, PALETTE.yellow, 1.2);
-      particles.spawnVortex({ x: 0, y: 0.6, z: -20.8, vy: 8.5, startScale: 0.8, endScale: 4.2, life: 0.5, color: PALETTE.yellow });
+      const cfg = physics.mapConfig;
+      const cx = ((cfg.leftWallX ?? -11) + (cfg.rightWallX ?? 11)) * 0.5;
+      const topZ = (cfg.topArchZ ?? -14) - (cfg.topArchRz ?? 10.6) * 0.55;
+      particles.emitMultiplierCelebration?.(cx, 1.0, topZ, mult);
       haptic([18, 30, 24]);
       addImpactJuice({ hitstop: 0.042, trauma: 0.5, zoom: 0.9, flashColor: '#FFE600', flashAlpha: 0.18 });
-      showStatusPill(`${mult}× MULTIPLIER`, '#FFE600', 1.8);
+      if (performance.now() - lastCaptiveTargetMs > 120) {
+        showStatusPill(`${mult}× MULTIPLIER`, '#FFE600', 1.8);
+      }
+    },
+    onSpinnerSpin(x, y, z, omega, _deck) {
+      const intensity = Math.min(1.6, Math.max(0.55, Math.abs(omega) / 28));
+      particles.emitSpinnerBurst?.(x, y, z, intensity);
+      SFX.play('rollover', Math.min(1.1, 0.55 + intensity * 0.35));
+      haptic(8);
+      addImpactJuice({ hitstop: 0.008, trauma: 0.16 * intensity, zoom: 0.16 });
+      const nowMs = performance.now();
+      if (Math.abs(omega) >= 22 && nowMs - lastSpinnerPillMs > 900) {
+        lastSpinnerPillMs = nowMs;
+        showStatusPill(`SPINNER ×${physics.multiplier}`, '#FFE600', 1.15);
+      }
+    },
+    onCaptiveBash(x, y, z, _deck) {
+      particles.emitCaptiveBash?.(x, y, z, false);
+      SFX.play('ball_clack', 1.05);
+      haptic(16);
+      addImpactJuice({ hitstop: 0.024, trauma: 0.36, kickZ: -0.45, zoom: 0.45 });
+    },
+    onCaptiveTarget(x, y, z, newMult, _deck) {
+      lastCaptiveTargetMs = performance.now();
+      particles.emitCaptiveBash?.(x, y, z, true);
+      particles.emitMultiplierCelebration?.(x, y + 0.3, z, newMult);
+      SFX.play('drop_target', 1.15);
+      haptic([20, 25, 28]);
+      addImpactJuice({
+        hitstop: 0.048,
+        trauma: 0.62,
+        kickZ: -0.6,
+        zoom: 1.0,
+        flashColor: '#FFE600',
+        flashAlpha: 0.22,
+      });
+      showStatusPill(`CAPTIVE +2× (${newMult}×)`, '#FFE600', 2.0);
+    },
+    onMagnetHold(x, y, z, _deck) {
+      particles.emitMagnetZap?.(x, y, z);
+      SFX.play('ramp_enter', 0.85);
+      haptic(15);
+      addImpactJuice({
+        hitstop: 0.022,
+        trauma: 0.32,
+        zoom: 0.55,
+        flashColor: '#00D4FF',
+        flashAlpha: 0.16,
+      });
+      showStatusPill('MAGNET LOCK', '#00D4FF', 1.25);
+    },
+    onMagnetRelease(x, y, z, isMultiball, _deck) {
+      particles.emitMagnetZap?.(x, y, z);
+      SFX.play(isMultiball ? 'multiball' : 'slingshot', 1.1);
+      haptic([18, 20, 26]);
+      addImpactJuice({
+        hitstop: 0.036,
+        trauma: 0.52,
+        zoom: 0.85,
+        flashColor: isMultiball ? '#FF006E' : '#00D4FF',
+        flashAlpha: 0.22,
+      });
+      if (!isMultiball) {
+        showStatusPill('MAGNET BLAST!', '#00D4FF', 1.25);
+      }
+    },
+    onKickbackSave(x, y, z) {
+      particles.emitKickbackBlast?.(x, y, z);
+      SFX.play('plunger_release', 1.15);
+      haptic([22, 20, 28]);
+      addImpactJuice({
+        hitstop: 0.042,
+        trauma: 0.58,
+        kickZ: -0.85,
+        zoom: 0.9,
+        flashColor: '#FFE600',
+        flashAlpha: 0.22,
+      });
+      showStatusPill('KICKBACK!', '#FFE600', 1.7);
+    },
+    onDeckChange(x, y, z, toDeck, viaHole) {
+      if (toDeck === 1) {
+        particles.emitMultiplierCelebration?.(x, y, z, physics.multiplier);
+        SFX.play('ramp_enter', 1.0);
+        haptic(20);
+        addImpactJuice({
+          hitstop: 0.03,
+          trauma: 0.40,
+          zoom: 0.7,
+          flashColor: '#00D4FF',
+          flashAlpha: 0.18,
+        });
+        showStatusPill('UPPER DECK!', '#00D4FF', 1.6);
+      } else {
+        particles.emitDeckDrop?.(x, y, z, Boolean(viaHole));
+        SFX.play(viaHole ? 'multiball' : 'bumper_alt', viaHole ? 1.0 : 0.85);
+        haptic(viaHole ? [18, 22, 26] : 14);
+        addImpactJuice({
+          hitstop: viaHole ? 0.042 : 0.02,
+          trauma: viaHole ? 0.55 : 0.30,
+          zoom: viaHole ? 0.88 : 0.40,
+          flashColor: viaHole ? '#00D4FF' : null,
+          flashAlpha: viaHole ? 0.22 : 0,
+        });
+        if (viaHole) {
+          showStatusPill('DROP HOLE!', '#00D4FF', 1.7);
+        }
+      }
     },
     onRampEnter(x, z) {
       particles.emitBumperBurst(x, z, PALETTE.cyan, 1.15);
@@ -198,7 +344,9 @@ function initApp() {
       addImpactJuice({ hitstop: 0.01, trauma: 0.42, kickX: dirX * 0.95, kickZ: -0.45, zoom: 0.3 });
     },
     onBallSaved() {
-      particles.emitBumperBurst(0, 18.8, PALETTE.cyan, 1.1);
+      const cfg = physics.mapConfig;
+      const cx = ((cfg.leftWallX ?? -11) + (cfg.rightWallX ?? 11)) * 0.5;
+      particles.emitBumperBurst(cx, (cfg.drainZ ?? 21.8) - 3.0, PALETTE.cyan, 1.1);
       haptic([15, 25, 20]);
       addImpactJuice({ hitstop: 0.035, trauma: 0.45, zoom: 0.7, flashColor: '#00D4FF', flashAlpha: 0.2 });
       showStatusPill('BALL SAVED', '#00D4FF', 1.6);
@@ -210,27 +358,56 @@ function initApp() {
       showStatusPill(isJackpot ? 'JACKPOT +3500' : 'MULTIBALL!', '#FF006E', 2.4);
     },
     onBallDrain(_ballsLeft) {
-      particles.emitBumperBurst(0, 21.0, PALETTE.crimson, 0.95);
+      const cfg = physics.mapConfig;
+      const cx = ((cfg.leftWallX ?? -11) + (cfg.rightWallX ?? 11)) * 0.5;
+      particles.emitBumperBurst(cx, (cfg.drainZ ?? 21.8) - 0.8, PALETTE.crimson, 0.95);
       haptic(25);
       addImpactJuice({ hitstop: 0.03, trauma: 0.5, kickZ: 0.7, flashColor: '#FF1E38', flashAlpha: 0.18 });
     },
     onGameOver() {
       finalScoreEl.textContent = physics.score.toLocaleString();
       finalBestEl.textContent = physics.bestScore.toLocaleString();
-      finalStatsEl.textContent = `${physics.bumpersHit} BUMPERS · ${physics.rampsCleared} RAMPS`;
+      finalStatsEl.textContent =
+        `${physics.bumpersHit} BUMPERS · ${physics.rampsCleared} RAMPS · ${physics.bubblesPopped} BUBBLES`;
       gameOverOverlay.hidden = false;
     },
-  });
+  }, 'classic');
+
+  // BUBBLE-POP SCORING: bigger popping bubbles award bigger points + sparkle + throttled pop audio!
+  particles.onBubblePop = ({ x, y, z, scale, color, isMega } = {}) => {
+    const s = Number.isFinite(scale) ? scale : 0.6;
+    const mega = Boolean(isMega);
+    const basePts = Math.max(15, Math.round(Math.pow(s, 1.85) * 95 * (mega ? 1.6 : 1.0)));
+    physics.addBubblePoints(basePts, s);
+
+    if (s >= 0.75 || mega) {
+      particles.emitBubblePopSparkle?.(x, y, z, color, mega);
+    }
+
+    const nowMs = performance.now();
+    if (nowMs - lastBubblePopSfxMs >= 50) {
+      lastBubblePopSfxMs = nowMs;
+      SFX.play('bubble_pop', mega ? 1.0 : Math.min(0.85, 0.4 + s * 0.35));
+    }
+
+    if (mega && scoreCardEl) {
+      scorePopTimer = 0.14;
+      scoreCardEl.classList.add('is-mega-pop');
+    }
+  };
 
   tableView = new PinballTableView(scene, physics);
 
-  // Full-Screen Williams Arcade Framing!
-  const baseCamPos = new THREE.Vector3();
-  const baseCamLook = new THREE.Vector3();
-  const curLook = new THREE.Vector3(1.0, 0, 1.5);
-  const curPos = new THREE.Vector3(1.0, 34, 24);
-
+  // Dynamic Adaptive Camera for ALL 3 Maps (Classic, Double Decker, Giant Mega-Board!)
   function computeBaseCamera() {
+    const cfg = physics.mapConfig;
+    const pfW = cfg.playfieldWidth ?? 26.0;
+    const pfL = cfg.playfieldLength ?? 48.0;
+    const pfCx = cfg.playfieldCx ?? 1.0;
+    const pfCz = cfg.playfieldCz ?? -1.5;
+    const isGiant = cfg.id === 'giant';
+    const isDoubleDecker = cfg.id === 'doubledecker';
+
     const w = window.innerWidth;
     const h = window.innerHeight;
     const aspect = w / Math.max(h, 1);
@@ -244,38 +421,53 @@ function initApp() {
     const vFov = THREE.MathUtils.degToRad(camera.fov);
     const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
 
-    // Williams cabinet spans X in [-12.85, +14.85] (w=27.7, cx=1.0), Z in [-26.4, +23.2] (len=49.6)
     let dist;
     let pitch;
     let lookZ;
 
     if (cameraMode === 'full') {
-      const widthNeed = ((isPortraitPhone ? 31.2 : 29.2) / 2) / Math.tan(hFov / 2);
-      const heightNeed = ((isPortraitPhone ? 55.0 : 51.5) / 2) / Math.tan(vFov / 2);
+      const padW = isPortraitPhone ? 5.2 : 3.4;
+      const padL = isPortraitPhone ? 7.0 : 4.2;
+      const widthNeed = ((pfW + padW) / 2) / Math.tan(hFov / 2);
+      const heightNeed = ((pfL + padL) / 2) / Math.tan(vFov / 2);
       dist = Math.max(widthNeed, heightNeed) * 1.02;
-      pitch = 0.98;
-      lookZ = isPortraitPhone ? 1.5 : -1.0;
-    } else {
+      pitch = isDoubleDecker ? 1.01 : 0.98;
+      lookZ = pfCz + (isPortraitPhone ? 3.0 : 0.6);
+    } else if (isGiant) {
+      // Giant Mega-Board: slightly zoomed-in punchy arcade camera that smoothly tracks the ball along Z!
       if (isPortraitPhone) {
-        // Fill full phone width edge-to-edge cleanly above bottom flipper dock!
-        const widthNeed = (28.6 / 2) / Math.tan(hFov / 2);
-        const heightNeed = (45.0 / 2) / Math.tan(vFov / 2);
-        dist = Math.max(widthNeed, heightNeed) * 0.96;
-        pitch = 0.94;
-        lookZ = 2.0;
+        const widthNeed = ((pfW + 2.6) / 2) / Math.tan(hFov / 2);
+        const heightNeed = ((pfL * 0.74) / 2) / Math.tan(vFov / 2);
+        dist = Math.max(widthNeed, heightNeed) * 0.97;
+        pitch = 0.92;
+        lookZ = pfCz + 4.5;
       } else {
-        // Desktop full-height arcade POV!
-        const widthNeed = (27.0 / 2) / Math.tan(hFov / 2);
-        const heightNeed = (37.5 / 2) / Math.tan(vFov / 2);
-        dist = Math.max(widthNeed * 0.90, heightNeed) * (isShortLandscape ? 1.05 : 0.94);
-        pitch = isShortLandscape ? 0.98 : 0.87;
-        lookZ = 1.0;
+        const widthNeed = ((pfW + 1.8) / 2) / Math.tan(hFov / 2);
+        const heightNeed = ((pfL * 0.66) / 2) / Math.tan(vFov / 2);
+        dist = Math.max(widthNeed * 0.92, heightNeed) * (isShortLandscape ? 1.05 : 0.95);
+        pitch = isShortLandscape ? 0.97 : 0.86;
+        lookZ = pfCz + 3.2;
+      }
+    } else {
+      // Classic & Double Decker crisp full-table framing
+      if (isPortraitPhone) {
+        const widthNeed = ((pfW + 2.6) / 2) / Math.tan(hFov / 2);
+        const heightNeed = ((pfL - 2.6) / 2) / Math.tan(vFov / 2);
+        dist = Math.max(widthNeed, heightNeed) * 0.96;
+        pitch = isDoubleDecker ? 0.96 : 0.94;
+        lookZ = pfCz + 3.5;
+      } else {
+        const widthNeed = ((pfW + 1.8) / 2) / Math.tan(hFov / 2);
+        const heightNeed = ((pfL * 0.94) / 2) / Math.tan(vFov / 2);
+        dist = Math.max(widthNeed * 0.94, heightNeed) * (isShortLandscape ? 1.05 : 1.00);
+        pitch = isShortLandscape ? 0.98 : (isDoubleDecker ? 0.94 : 0.92);
+        lookZ = pfCz + 1.2;
       }
     }
 
-    baseCamLook.set(1.0, 0.0, lookZ);
+    baseCamLook.set(pfCx, isDoubleDecker ? 0.55 : 0.0, lookZ);
     baseCamPos.set(
-      1.0,
+      pfCx,
       Math.sin(pitch) * dist,
       baseCamLook.z + Math.cos(pitch) * dist * 1.02
     );
@@ -283,7 +475,7 @@ function initApp() {
     if (w <= 820) {
       hintBar.textContent = 'TAP SIDES OR PADS · HOLD LAUNCH';
     } else {
-      hintBar.textContent = 'A / D or ◀ ▶ Flippers · SPACE Launch · SHIFT Nudge · C Camera';
+      hintBar.textContent = 'A / D or ◀ ▶ Flippers · SPACE Launch · SHIFT Nudge · 1-3 Maps · C Camera';
     }
   }
 
@@ -299,6 +491,8 @@ function initApp() {
   resize();
   curPos.copy(baseCamPos);
   curLook.copy(baseCamLook);
+  syncMapButtons(physics.mapId);
+  initialized = true;
 
   // HUD Update
   let lastScore = -1;
@@ -350,6 +544,17 @@ function initApp() {
   }
   updateHud();
 
+  // Map Switcher Pill Listeners
+  for (const btn of mapButtons) {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const targetMap = btn.dataset.map;
+      if (targetMap && targetMap !== physics.mapId) {
+        physics.setMap(targetMap);
+      }
+    });
+  }
+
   // Unified Multi-Input Flipper State
   const keyFlip = { left: false, right: false };
   const activePointers = new Map();
@@ -387,6 +592,12 @@ function initApp() {
       toggleMute();
     } else if (e.code === 'KeyR') {
       physics.resetGame();
+    } else if (e.code === 'Digit1') {
+      if (physics.mapId !== MAP_ORDER[0]) physics.setMap(MAP_ORDER[0]);
+    } else if (e.code === 'Digit2') {
+      if (physics.mapId !== MAP_ORDER[1]) physics.setMap(MAP_ORDER[1]);
+    } else if (e.code === 'Digit3') {
+      if (physics.mapId !== MAP_ORDER[2]) physics.setMap(MAP_ORDER[2]);
     }
   });
 
@@ -481,45 +692,92 @@ function initApp() {
   replayBtn.addEventListener('click', (e) => { e.stopPropagation(); physics.resetGame(); });
 
   // QA Hooks
+  function launchBallImpl(power = 0.85) {
+    physics.plungerCharging = true;
+    physics.plungerCharge = power;
+    physics.releasePlunger();
+  }
+
   window.__PINBALL__ = {
     physics,
     particles,
     tableView,
     SFX,
-    launch(power = 0.85) {
-      physics.plungerCharging = true;
-      physics.plungerCharge = power;
-      physics.releasePlunger();
+    setMap(id) {
+      physics.setMap(id);
+      return physics.mapId;
+    },
+    getMap() {
+      return physics.mapId;
+    },
+    launch: launchBallImpl,
+    launchBall: launchBallImpl,
+    setFlipper(side, pressed) {
+      const s = side === 'left' ? -1 : side === 'right' ? 1 : Number(side);
+      if (s < 0) keyFlip.left = Boolean(pressed);
+      else if (s > 0) keyFlip.right = Boolean(pressed);
+      syncFlippers();
     },
     triggerMultiball() { physics.triggerMultiball(); },
     showcaseParticles() {
-      particles.emitBumperBurst(-3.1, -13.6, PALETTE.crimson, 1.2);
-      particles.emitBumperBurst(3.1, -13.6, PALETTE.crimson, 1.2);
-      particles.emitTargetShatter(0.0, -8.2, 0, 1, PALETTE.yellow, false);
-      particles.emitElectricBurst(-5.6, 11.2, 0.8, -0.5, PALETTE.magenta, 1.15);
-      particles.emitBumperBurst(5.55, -6.8, PALETTE.cyan, 1.1);
-      particles.spawnVortex({ x: 5.55, y: 0.6, z: -6.8, vy: 8.0, startScale: 0.6, endScale: 3.2, life: 0.45, color: PALETTE.cyan });
+      const cfg = physics.mapConfig;
+      for (const bm of physics.bumpers.slice(0, 3)) {
+        const y = bm.deck === 1 && cfg.upperDeck ? cfg.upperDeck.y + 0.65 : 0.65;
+        particles.emitBumperBurst(bm.x, bm.z, bm.color, 1.2, y);
+      }
+      if (physics.spinners[0]) {
+        const s = physics.spinners[0];
+        const sy = s.deck === 1 && cfg.upperDeck ? cfg.upperDeck.y + 0.85 : 0.85;
+        particles.emitSpinnerBurst?.(s.x, sy, s.z, 1.25);
+      }
+      if (physics.captiveBalls[0]) {
+        const cb = physics.captiveBalls[0];
+        const cy = cb.deck === 1 && cfg.upperDeck ? cfg.upperDeck.y + 0.75 : 0.75;
+        particles.emitCaptiveBash?.(cb.laneX, cy, cb.zEnd, true);
+      }
+      if (physics.magnets[0]) {
+        const m = physics.magnets[0];
+        const my = m.deck === 1 && cfg.upperDeck ? cfg.upperDeck.y + 0.75 : 0.75;
+        particles.emitMagnetZap?.(m.x, my, m.z);
+      }
     },
     getState() {
+      const activeParticles = typeof particles.getActiveCount === 'function'
+        ? particles.getActiveCount()
+        : (
+            particles.bubbles.filter((p) => p.active).length +
+            particles.rings.filter((p) => p.active).length +
+            particles.shards.filter((p) => p.active).length +
+            particles.bolts.filter((p) => p.active).length +
+            particles.splats.filter((p) => p.active).length +
+            particles.chevrons.filter((p) => p.active).length +
+            particles.vortices.filter((p) => p.active).length
+          );
       return {
+        mapId: physics.mapId,
         score: physics.score,
+        bestScore: physics.bestScore,
         ballsLeft: physics.ballsLeft,
         activeBalls: physics.balls.length,
         multiplier: physics.multiplier,
+        bubblesPopped: physics.bubblesPopped,
         multiballActive: physics.multiballActive,
         gameOver: physics.gameOver,
         bumpersHit: physics.bumpersHit,
         rampsCleared: physics.rampsCleared,
         sfxBuffersLoaded: SFX.buffers.size,
-        activeParticles:
-          particles.bubbles.filter((p) => p.active).length +
-          particles.rings.filter((p) => p.active).length +
-          particles.shards.filter((p) => p.active).length +
-          particles.bolts.filter((p) => p.active).length +
-          particles.splats.filter((p) => p.active).length +
-          particles.chevrons.filter((p) => p.active).length +
-          particles.vortices.filter((p) => p.active).length,
-        balls: physics.balls.map((b) => ({ x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, rampIndex: b.rampIndex })),
+        activeParticles,
+        balls: physics.balls.map((b) => ({
+          x: b.x,
+          y: b.y,
+          z: b.z,
+          vx: b.vx,
+          vy: b.vy || 0,
+          vz: b.vz,
+          deck: b.deck || 0,
+          speed: Math.hypot(b.vx, b.vy || 0, b.vz),
+          rampIndex: b.rampIndex,
+        })),
       };
     },
   };
@@ -551,6 +809,13 @@ function initApp() {
 
     particles.update(simDt > 0 ? simDt : rawDt * 0.25);
 
+    if (scorePopTimer > 0) {
+      scorePopTimer -= rawDt;
+      if (scorePopTimer <= 0 && scoreCardEl) {
+        scoreCardEl.classList.remove('is-mega-pop');
+      }
+    }
+
     if (statusBannerTimer > 0) {
       statusBannerTimer -= rawDt;
       if (statusBannerTimer <= 0) {
@@ -577,26 +842,51 @@ function initApp() {
 
     let followX = 0;
     let followZ = 0;
+    let followY = 0;
     if (cameraMode === 'dynamic' && physics.balls.length > 0) {
+      const cfg = physics.mapConfig;
+      const isGiant = cfg.id === 'giant';
+      const isPortrait = window.innerWidth / Math.max(window.innerHeight, 1) < 0.78;
+
+      // Primary ball: lowest active playfield ball (highest Z) or average across active balls
       let avgX = 0;
       let avgZ = 0;
-      for (const b of physics.balls) { avgX += b.x; avgZ += b.z; }
+      let avgY = 0;
+      for (const b of physics.balls) {
+        avgX += b.x;
+        avgZ += b.z;
+        avgY += b.y;
+      }
       avgX /= physics.balls.length;
       avgZ /= physics.balls.length;
-      const isPortrait = window.innerWidth / Math.max(window.innerHeight, 1) < 0.78;
-      followX = THREE.MathUtils.clamp(avgX * (isPortrait ? 0.10 : 0.14), -2.0, 2.0);
-      followZ = THREE.MathUtils.clamp((avgZ - 0.5) * (isPortrait ? 0.22 : 0.36), -8.5, 5.2);
+      avgY /= physics.balls.length;
+
+      const relX = avgX - (cfg.playfieldCx ?? 1.0);
+      const relZ = avgZ - (cfg.playfieldCz ?? -1.5);
+
+      if (isGiant) {
+        followX = THREE.MathUtils.clamp(relX * (isPortrait ? 0.14 : 0.20), -3.2, 3.2);
+        followZ = THREE.MathUtils.clamp(relZ * (isPortrait ? 0.42 : 0.56), -14.0, 10.5);
+      } else {
+        followX = THREE.MathUtils.clamp(relX * (isPortrait ? 0.10 : 0.14), -2.0, 2.0);
+        followZ = THREE.MathUtils.clamp(relZ * (isPortrait ? 0.22 : 0.36), -8.5, 5.2);
+      }
+
+      if (cfg.upperDeck && avgY > cfg.upperDeck.y) {
+        followY = 1.1;
+      }
     }
 
     const desiredLookX = baseCamLook.x + followX * 0.45;
-    const desiredLookZ = baseCamLook.z + followZ * 0.82;
+    const desiredLookY = baseCamLook.y + followY * 0.55;
+    const desiredLookZ = baseCamLook.z + followZ * 0.85;
     const desiredPosX = baseCamPos.x + followX * 0.55;
-    const desiredPosY = baseCamPos.y - zoomPunch * 0.9;
-    const desiredPosZ = baseCamPos.z + followZ * 0.82 - zoomPunch * 0.65;
+    const desiredPosY = baseCamPos.y + followY * 0.35 - zoomPunch * 0.9;
+    const desiredPosZ = baseCamPos.z + followZ * 0.85 - zoomPunch * 0.65;
 
     const damp = 1 - Math.exp(-6.5 * rawDt);
     curLook.x += (desiredLookX - curLook.x) * damp;
-    curLook.y += (baseCamLook.y - curLook.y) * damp;
+    curLook.y += (desiredLookY - curLook.y) * damp;
     curLook.z += (desiredLookZ - curLook.z) * damp;
     curPos.x += (desiredPosX - curPos.x) * damp;
     curPos.y += (desiredPosY - curPos.y) * damp;

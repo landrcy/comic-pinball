@@ -114,10 +114,16 @@ async function build() {
       display: flex;
       align-items: baseline;
       gap: 10px;
+      transition: transform 95ms cubic-bezier(0.22, 1.4, 0.36, 1), background-color 95ms ease;
+    }
+
+    .score-card.is-mega-pop {
+      transform: scale(1.09) rotate(-1deg);
+      background: #FFE600;
     }
 
     .score-value {
-      font-size: clamp(20px, 3.6vw, 30px);
+      font-size: clamp(20px, 3.4vw, 30px);
       font-variant-numeric: tabular-nums;
       font-weight: 900;
     }
@@ -141,6 +147,46 @@ async function build() {
       font-size: 13px;
       font-weight: 900;
       padding: 7px 10px;
+    }
+
+    /* Compact Comic Map Segmented Pill Switcher */
+    .map-switcher {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: stretch;
+      background: #0D0D14;
+      border: 3px solid #0D0D14;
+      box-shadow: 4px 4px 0 #0D0D14;
+      gap: 3px;
+      padding: 0;
+      flex-shrink: 0;
+    }
+
+    .map-pill {
+      appearance: none;
+      border: 0;
+      margin: 0;
+      cursor: pointer;
+      background: #FFFDF5;
+      color: #0D0D14;
+      padding: 7px 11px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      line-height: 1;
+      white-space: nowrap;
+      touch-action: manipulation;
+      transition: background-color 70ms ease, color 70ms ease;
+    }
+
+    .map-pill:hover {
+      background: #00D4FF;
+    }
+
+    .map-pill.is-active {
+      background: #FFE600;
+      color: #0D0D14;
     }
 
     .pill-status {
@@ -323,7 +369,7 @@ async function build() {
       border: 4px solid #0D0D14;
       box-shadow: 10px 10px 0 #0D0D14;
       padding: 28px 32px;
-      width: min(360px, 100%);
+      width: min(380px, 100%);
       text-align: center;
     }
 
@@ -347,8 +393,9 @@ async function build() {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 12px;
       font-weight: 800;
-      opacity: 0.72;
+      opacity: 0.78;
       margin: 0 0 18px;
+      line-height: 1.45;
     }
 
     #replay-btn {
@@ -360,6 +407,20 @@ async function build() {
 
     #replay-btn:hover {
       background: #FFE600;
+    }
+
+    @media (max-width: 960px) {
+      .hud-top {
+        flex-wrap: wrap;
+        row-gap: 7px;
+      }
+      .map-switcher {
+        order: 3;
+        margin: 0 auto;
+      }
+      .pill-status {
+        top: calc(96px + env(safe-area-inset-top, 0px));
+      }
     }
 
     @media (max-width: 820px), (pointer: coarse) {
@@ -384,13 +445,17 @@ async function build() {
         right: calc(8px + env(safe-area-inset-right, 0px));
         gap: 5px;
       }
-      .hud-group { gap: 5px; flex-wrap: nowrap; }
+      .hud-group { gap: 4px; flex-wrap: nowrap; }
       .comic-box { padding: 5px 7px; border-width: 2.5px; box-shadow: 3px 3px 0 #0D0D14; }
-      .score-value { font-size: 17px; }
-      .pill-mult { font-size: 12px; padding: 6px 7px; }
-      .balls-card { gap: 4px; padding: 6px 7px; }
-      .ball-pip { width: 10px; height: 10px; border-width: 2px; }
-      .comic-btn { padding: 6px 7px; border-width: 2.5px; box-shadow: 3px 3px 0 #0D0D14; font-size: 10px; letter-spacing: 0.03em; white-space: nowrap; }
+      .score-value { font-size: 16px; }
+      .pill-mult { font-size: 11px; padding: 6px 6px; }
+      .pill-combo { font-size: 10px; padding: 6px 6px; }
+      .balls-card { gap: 4px; padding: 6px 6px; }
+      .ball-pip { width: 9px; height: 9px; border-width: 2px; }
+      .comic-btn { padding: 5px 6px; border-width: 2.5px; box-shadow: 3px 3px 0 #0D0D14; font-size: 10px; letter-spacing: 0.02em; white-space: nowrap; }
+      .map-switcher { border-width: 2.5px; box-shadow: 3px 3px 0 #0D0D14; gap: 2px; }
+      .map-pill { padding: 5px 9px; font-size: 10px; letter-spacing: 0.04em; }
+      .pill-status { top: calc(82px + env(safe-area-inset-top, 0px)); font-size: 13px; padding: 5px 12px; }
       .score-best { display: none; }
     }
 
@@ -420,12 +485,18 @@ async function build() {
 
   <div class="hud-top">
     <div class="hud-group">
-      <div class="comic-box score-card">
+      <div id="score-card" class="comic-box score-card">
         <span id="hud-score" class="score-value">0</span>
         <span class="score-best">BEST <span id="hud-best">0</span></span>
       </div>
       <div id="hud-mult" class="comic-box pill-mult">1×</div>
       <div id="hud-combo" class="comic-box pill-combo" hidden>3 HIT</div>
+    </div>
+
+    <div id="map-switcher" class="map-switcher" role="tablist" aria-label="Pinball table map">
+      <button class="map-pill is-active" data-map="classic" type="button" role="tab" aria-selected="true">CLASSIC</button>
+      <button class="map-pill" data-map="doubledecker" type="button" role="tab" aria-selected="false">2-DECK</button>
+      <button class="map-pill" data-map="giant" type="button" role="tab" aria-selected="false">GIANT</button>
     </div>
 
     <div class="hud-group">
@@ -446,7 +517,7 @@ async function build() {
     <button id="mob-right" class="mob-pad" type="button">RIGHT ▶</button>
   </div>
 
-  <div id="hint-bar">A / D or ◀ ▶ Flippers · SPACE Launch · SHIFT Nudge</div>
+  <div id="hint-bar">A / D or ◀ ▶ Flippers · SPACE Launch · SHIFT Nudge · 1-3 Maps · C Camera</div>
 
   <div id="gameover-overlay" hidden>
     <div class="gameover-panel">
