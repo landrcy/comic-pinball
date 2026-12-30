@@ -1,0 +1,17 @@
+{
+  "name": "comic-pinball",
+  "version": "1.0.0",
+  "description": "BOIL! Comic Pinball — Pure-geometric Three.js Pop-Art CMYK comic-book pinball game with 11fps boiling ink outlines, Ben-Day halftone shading, boiling bubble particles, hitstop, and multiball.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs && cp dist/comic-pinball.html index.html"
+  },
+  "dependencies": {
+    "three": "^0.183.2"
+  },
+  "devDependencies": {
+    "@rollup/plugin-node-resolve": "^16.0.1",
+    "rollup": "^4.59.0",
+    "terser": "^5.46.0"
+  }
+}
