@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PALETTE, SHARED_UNIFORMS } from './shaders.js';
 import { BoilingParticleSystem } from './particles.js';
-import { PinballPhysics, TABLE } from './physics.js';
+import { PinballPhysics } from './physics.js';
 import { PinballTableView } from './table.js';
 
 function initApp() {
@@ -27,14 +27,9 @@ function initApp() {
   const flashVeil = document.getElementById('impact-veil');
 
   const haptic = (pattern) => {
-    try {
-      if (navigator.vibrate) navigator.vibrate(pattern);
-    } catch {
-      // Ignore on unsupported browsers (e.g. iOS Safari)
-    }
+    try { if (navigator.vibrate) navigator.vibrate(pattern); } catch {}
   };
 
-  // WebGL Renderer
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -45,9 +40,8 @@ function initApp() {
 
   const scene = new THREE.Scene();
 
-  // Camera
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 180);
-  let cameraMode = 'dynamic'; // 'dynamic' | 'full'
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 220);
+  let cameraMode = 'dynamic'; // 'dynamic' (full-screen zoomed follow) | 'full' (entire board locked)
 
   // Hitstop & Camera Shake State
   let hitstopTimer = 0;
@@ -59,11 +53,11 @@ function initApp() {
   let veilColor = '#FFE600';
   let statusBannerTimer = 0;
 
-  // Boiling Particle System
+  // 10-Type Event-Driven Boiling Particle System (ZERO random idle particles!)
   const particles = new BoilingParticleSystem(scene);
 
   function addImpactJuice({
-    hitstop = 0.025,
+    hitstop = 0.024,
     trauma = 0.35,
     kickX = 0,
     kickZ = 0,
@@ -75,7 +69,7 @@ function initApp() {
     shakeTrauma = Math.min(1.0, shakeTrauma + trauma);
     shakeKickX += kickX;
     shakeKickZ += kickZ;
-    zoomPunch = Math.min(2.0, zoomPunch + zoom);
+    zoomPunch = Math.min(2.2, zoomPunch + zoom);
     if (flashColor && flashAlpha > veilAlpha) {
       veilColor = flashColor;
       veilAlpha = flashAlpha;
@@ -90,15 +84,10 @@ function initApp() {
     statusBannerTimer = duration;
   }
 
-  // Physics Engine + Comic Visual Callbacks
   let tableView = null;
   const physics = new PinballPhysics({
-    onBallSpawn(ball) {
-      tableView?.addBallMesh(ball);
-    },
-    onBallRemove(ball) {
-      tableView?.removeBallMesh(ball);
-    },
+    onBallSpawn(ball) { tableView?.addBallMesh(ball); },
+    onBallRemove(ball) { tableView?.removeBallMesh(ball); },
     onReset() {
       tableView?.syncAllBalls();
       gameOverOverlay.hidden = true;
@@ -126,47 +115,72 @@ function initApp() {
         flashAlpha: 0.14,
       });
     },
+    onWhirlHit(x, z, nx, nz) {
+      particles.emitElectricBurst(x, z, nx, nz, PALETTE.yellow, 1.25);
+      particles.spawnVortex({ x, y: 0.7, z, vy: 8.0, startScale: 0.6, endScale: 3.4, life: 0.42, color: PALETTE.cyan });
+      haptic(18);
+      addImpactJuice({ hitstop: 0.034, trauma: 0.46, kickX: -nx * 0.6, kickZ: -nz * 0.6, zoom: 0.7, flashColor: '#FFE600', flashAlpha: 0.14 });
+    },
+    onSaucerCharge(x, z) {
+      particles.emitSaucerCharge(x, z);
+    },
+    onSaucerEject(x, z, dx, dz) {
+      particles.emitSaucerEject(x, z, dx, dz);
+      haptic([18, 25, 22]);
+      addImpactJuice({ hitstop: 0.048, trauma: 0.62, kickX: -dx * 0.85, kickZ: -dz * 0.85, zoom: 1.05, flashColor: '#00D4FF', flashAlpha: 0.20 });
+      showStatusPill('SAUCER EJECT!', '#00D4FF', 1.4);
+    },
+    onSpinnerTick(x, z, dirZ) {
+      particles.emitSpinnerTick(x, z, dirZ);
+      haptic(6);
+    },
     onSlingshotHit(x, z, nx, nz, color) {
-      particles.emitDirectionalBurst(x, z, nx, nz, color, 1.0);
+      particles.emitElectricBurst(x, z, nx, nz, color, 1.0);
       haptic(12);
-      addImpactJuice({
-        hitstop: 0.024,
-        trauma: 0.34,
-        kickX: -nx * 0.5,
-        kickZ: -nz * 0.35,
-        zoom: 0.42,
-      });
+      addImpactJuice({ hitstop: 0.024, trauma: 0.34, kickX: -nx * 0.5, kickZ: -nz * 0.35, zoom: 0.42 });
     },
     onDropTargetHit(x, z, nx, nz, color) {
-      particles.emitDirectionalBurst(x, z, nx, nz, color, 1.25);
+      particles.emitTargetShatter(x, z, nx, nz, color, false);
       haptic(22);
-      addImpactJuice({
-        hitstop: 0.04,
-        trauma: 0.52,
-        kickX: 0.65,
-        zoom: 0.8,
-        flashColor: '#FFE600',
-        flashAlpha: 0.16,
-      });
+      addImpactJuice({ hitstop: 0.04, trauma: 0.52, kickX: 0.65, zoom: 0.8, flashColor: '#FFE600', flashAlpha: 0.16 });
+    },
+    onStandupHit(x, z, nx, nz, color) {
+      particles.emitTargetShatter(x, z, nx, nz, color, true);
+      haptic(18);
+      addImpactJuice({ hitstop: 0.032, trauma: 0.42, kickX: -0.55, zoom: 0.65, flashColor: '#00D4FF', flashAlpha: 0.14 });
+    },
+    onOverdriveStart() {
+      particles.emitMultiballEruption();
+      haptic([20, 25, 30]);
+      addImpactJuice({ hitstop: 0.055, trauma: 0.72, zoom: 1.2, flashColor: '#FFE600', flashAlpha: 0.22 });
+      showStatusPill('2× OVERDRIVE + KICKBACK', '#FFE600', 2.2);
+    },
+    onKickback(x, z) {
+      particles.emitSaucerEject(x, z, 0, -1);
+      haptic(24);
+      addImpactJuice({ hitstop: 0.036, trauma: 0.5, kickZ: 0.75, zoom: 0.8, flashColor: '#00D4FF', flashAlpha: 0.18 });
+      showStatusPill('KICKBACK SAVE!', '#00D4FF', 1.6);
     },
     onRolloverHit(x, z, color) {
-      particles.emitDirectionalBurst(x, z, 0, 1, color, 0.72);
+      particles.emitElectricBurst(x, z, 0, 1, color, 0.72);
       addImpactJuice({ hitstop: 0.012, trauma: 0.16, zoom: 0.2 });
     },
     onMultiplierUp(mult) {
-      particles.emitBumperBurst(0, -14.8, PALETTE.yellow, 1.15);
+      particles.emitBumperBurst(0, -22.0, PALETTE.yellow, 1.2);
+      particles.spawnVortex({ x: 0, y: 0.6, z: -22.0, vy: 8.5, startScale: 0.8, endScale: 4.4, life: 0.5, color: PALETTE.yellow });
       haptic([18, 30, 24]);
       addImpactJuice({ hitstop: 0.042, trauma: 0.5, zoom: 0.9, flashColor: '#FFE600', flashAlpha: 0.18 });
-      showStatusPill(`${mult}X MULTIPLIER`, '#FFE600', 1.8);
+      showStatusPill(`${mult}× MULTIPLIER`, '#FFE600', 1.8);
     },
     onRampEnter(x, z) {
       particles.emitBumperBurst(x, z, PALETTE.cyan, 1.15);
+      particles.spawnVortex({ x, y: 0.6, z, vy: 8.0, startScale: 0.6, endScale: 3.2, life: 0.45, color: PALETTE.cyan });
       haptic(20);
       addImpactJuice({ hitstop: 0.045, trauma: 0.48, kickZ: -0.65, zoom: 0.95, flashColor: '#00D4FF', flashAlpha: 0.18 });
       showStatusPill('RAMP LOCK', '#00D4FF', 1.5);
     },
     onRampComplete(x, z) {
-      particles.emitDirectionalBurst(x, z, 0, 1, PALETTE.yellow, 0.85);
+      particles.emitElectricBurst(x, z, 0, 1, PALETTE.yellow, 0.85);
     },
     onFlipperHit(x, z, vx, vz) {
       particles.emitFlipperHit(x, z, vx, vz);
@@ -174,18 +188,21 @@ function initApp() {
       addImpactJuice({ hitstop: 0.014, trauma: 0.16, kickZ: -0.25, zoom: 0.2 });
     },
     onBallClack(x, z) {
-      particles.emitDirectionalBurst(x, z, 0, 0, PALETTE.paper, 0.6);
+      particles.emitElectricBurst(x, z, 0, 0, PALETTE.paper, 0.65);
       addImpactJuice({ hitstop: 0.016, trauma: 0.2, zoom: 0.25 });
     },
-    onBallTrail(x, y, z, color) {
-      particles.emitBallTrail(x, y, z, color);
+    onBallTrail(x, y, z, vx, vz, color, onRamp) {
+      particles.emitBallTrail(x, y, z, vx, vz, color, onRamp);
+    },
+    onUnjam(x, z) {
+      particles.spawnRing({ x, y: 0.65, z, startScale: 0.4, endScale: 2.2, life: 0.22, color: PALETTE.cyan });
     },
     onNudge(dirX) {
       haptic(14);
       addImpactJuice({ hitstop: 0.01, trauma: 0.42, kickX: dirX * 0.95, kickZ: -0.45, zoom: 0.3 });
     },
     onBallSaved() {
-      particles.emitBumperBurst(0, 16.5, PALETTE.cyan, 1.1);
+      particles.emitBumperBurst(0, 21.4, PALETTE.cyan, 1.1);
       haptic([15, 25, 20]);
       addImpactJuice({ hitstop: 0.035, trauma: 0.45, zoom: 0.7, flashColor: '#00D4FF', flashAlpha: 0.2 });
       showStatusPill('BALL SAVED', '#00D4FF', 1.6);
@@ -193,17 +210,11 @@ function initApp() {
     onMultiball(isJackpot) {
       particles.emitMultiballEruption();
       haptic([25, 30, 35]);
-      addImpactJuice({
-        hitstop: 0.065,
-        trauma: 0.85,
-        zoom: 1.5,
-        flashColor: '#FF006E',
-        flashAlpha: 0.28,
-      });
-      showStatusPill(isJackpot ? 'JACKPOT +3000' : 'MULTIBALL!', '#FF006E', 2.4);
+      addImpactJuice({ hitstop: 0.065, trauma: 0.85, zoom: 1.5, flashColor: '#FF006E', flashAlpha: 0.28 });
+      showStatusPill(isJackpot ? 'JACKPOT +3500' : 'MULTIBALL!', '#FF006E', 2.4);
     },
     onBallDrain(_ballsLeft) {
-      particles.emitBumperBurst(0, 18.8, PALETTE.crimson, 0.95);
+      particles.emitBumperBurst(0, 24.0, PALETTE.crimson, 0.95);
       haptic(25);
       addImpactJuice({ hitstop: 0.03, trauma: 0.5, kickZ: 0.7, flashColor: '#FF1E38', flashAlpha: 0.18 });
     },
@@ -215,14 +226,14 @@ function initApp() {
     },
   });
 
-  // Build 3D Geometric Table
   tableView = new PinballTableView(scene, physics);
 
-  // Adaptive Camera Framing (fits full cabinet cleanly on mobile portrait, mobile landscape, AND desktop!)
+  // Full-Screen Tight Arcade Camera Framing!
+  // Fills the entire screen edge-to-edge on mobile and vertically on desktop with smooth dynamic follow!
   const baseCamPos = new THREE.Vector3();
   const baseCamLook = new THREE.Vector3();
-  const curLook = new THREE.Vector3(0.88, 0, 1.0);
-  const curPos = new THREE.Vector3(0.88, 34, 24);
+  const curLook = new THREE.Vector3(1.0, 0, 2.0);
+  const curPos = new THREE.Vector3(1.0, 36, 26);
 
   function computeBaseCamera() {
     const w = window.innerWidth;
@@ -232,26 +243,45 @@ function initApp() {
     const isShortLandscape = h < 520 && aspect > 1.25;
 
     camera.aspect = aspect;
-    camera.fov = isPortraitPhone ? 44 : isShortLandscape ? 46 : 41;
+    camera.fov = isPortraitPhone ? 44 : isShortLandscape ? 46 : 42;
     camera.updateProjectionMatrix();
 
-    // Table bounding box approx width=25.5, length=43.0, center X=+0.88
     const vFov = THREE.MathUtils.degToRad(camera.fov);
     const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
 
-    const widthSafety = isPortraitPhone ? 31.6 : 27.6;
-    const heightSafety = isPortraitPhone ? 51.5 : isShortLandscape ? 48.0 : 46.5;
-    const neededDistW = (widthSafety / 2) / Math.tan(hFov / 2);
-    const neededDistH = (heightSafety / 2) / Math.tan(vFov / 2);
-    const dist = Math.max(neededDistW, neededDistH) * (cameraMode === 'full' ? 1.07 : 1.03);
+    // Expanded cabinet spans X in [-14.4, +16.4] (w=30.8, cx=1.0), Z in [-29.4, +26.2] (len=55.6, cz=-1.6)
+    let dist;
+    let pitch;
+    let lookZ;
 
-    // Classic arcade 3/4 tilted pinball viewing angle
-    // On portrait phones, nudge lookZ slightly positive so the table sits nicely above the bottom flipper dock!
-    const pitch = isShortLandscape ? 1.04 : 0.96;
-    const lookZ = isPortraitPhone ? 2.4 : 0.8;
-    baseCamLook.set(0.88, 0.0, lookZ);
+    if (cameraMode === 'full') {
+      const widthNeed = ((isPortraitPhone ? 34.5 : 32.2) / 2) / Math.tan(hFov / 2);
+      const heightNeed = ((isPortraitPhone ? 61.0 : 57.5) / 2) / Math.tan(vFov / 2);
+      dist = Math.max(widthNeed, heightNeed) * 1.02;
+      pitch = 0.98;
+      lookZ = isPortraitPhone ? 1.8 : -1.0;
+    } else {
+      // FULL-SCREEN DYNAMIC ARCADE POV: zoomed-in, bold, fills the viewport cleanly!
+      if (isPortraitPhone) {
+        // Fill the entire phone screen width tightly (minimal wasted side space!)
+        const widthNeed = (31.8 / 2) / Math.tan(hFov / 2);
+        const heightNeed = (50.0 / 2) / Math.tan(vFov / 2);
+        dist = Math.max(widthNeed, heightNeed) * 0.96;
+        pitch = 0.94;
+        lookZ = 2.6;
+      } else {
+        // Desktop / Tablet: bold close-up 3/4 pinball view filling full viewport height!
+        const widthNeed = (29.5 / 2) / Math.tan(hFov / 2);
+        const heightNeed = (40.5 / 2) / Math.tan(vFov / 2);
+        dist = Math.max(widthNeed * 0.92, heightNeed) * (isShortLandscape ? 1.05 : 0.94);
+        pitch = isShortLandscape ? 0.98 : 0.86;
+        lookZ = 1.4;
+      }
+    }
+
+    baseCamLook.set(1.0, 0.0, lookZ);
     baseCamPos.set(
-      0.88,
+      1.0,
       Math.sin(pitch) * dist,
       baseCamLook.z + Math.cos(pitch) * dist * 1.02
     );
@@ -259,7 +289,7 @@ function initApp() {
     if (w <= 820) {
       hintBar.textContent = 'TAP SIDES OR PADS · HOLD LAUNCH';
     } else {
-      hintBar.textContent = 'A / D or ◀ ▶ Flippers · SPACE Launch · SHIFT Nudge';
+      hintBar.textContent = 'A / D or ◀ ▶ Flippers · SPACE Launch · SHIFT Nudge · C Camera';
     }
   }
 
@@ -279,7 +309,7 @@ function initApp() {
   // HUD Update
   let lastScore = -1;
   let lastBest = -1;
-  let lastMult = -1;
+  let lastMultText = '';
   let lastCombo = -1;
   let lastBalls = -1;
   let lastShooter = null;
@@ -293,9 +323,12 @@ function initApp() {
       lastBest = physics.bestScore;
       bestEl.textContent = physics.bestScore.toLocaleString();
     }
-    if (physics.multiplier !== lastMult) {
-      lastMult = physics.multiplier;
-      multEl.textContent = `${physics.multiplier}×`;
+    const effMult = physics.multiplier * (physics.overdriveTimer > 0 ? 2 : 1);
+    const multText = physics.overdriveTimer > 0 ? `${effMult}× OD` : `${effMult}×`;
+    if (multText !== lastMultText) {
+      lastMultText = multText;
+      multEl.textContent = multText;
+      multEl.style.background = physics.overdriveTimer > 0 ? '#00D4FF' : '#FFE600';
     }
     if (physics.combo !== lastCombo) {
       lastCombo = physics.combo;
@@ -323,9 +356,9 @@ function initApp() {
   }
   updateHud();
 
-  // Unified Multi-Input Flipper State (Keyboard + Canvas Multi-Touch + Mobile Dock Pads)
+  // Unified Multi-Input Flipper State
   const keyFlip = { left: false, right: false };
-  const activePointers = new Map(); // pointerId -> -1 | 1
+  const activePointers = new Map();
 
   function syncFlippers() {
     let left = keyFlip.left;
@@ -340,29 +373,20 @@ function initApp() {
     mobileRightBtn?.classList.toggle('is-pressed', right);
   }
 
-  // Keyboard Controls
   const plungeKeys = new Set(['Space', 'ArrowDown', 'Enter', 'KeyS']);
 
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
-    if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(e.code)) {
-      e.preventDefault();
-    }
+    if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(e.code)) e.preventDefault();
     if (e.code === 'KeyA' || e.code === 'ArrowLeft' || e.code === 'KeyZ') {
-      keyFlip.left = true;
-      syncFlippers();
+      keyFlip.left = true; syncFlippers();
     } else if (e.code === 'KeyD' || e.code === 'ArrowRight' || e.code === 'Slash') {
-      keyFlip.right = true;
-      syncFlippers();
+      keyFlip.right = true; syncFlippers();
     } else if (plungeKeys.has(e.code)) {
-      if (physics.gameOver) {
-        physics.resetGame();
-      } else {
-        physics.setPlunger(true);
-      }
+      if (physics.gameOver) physics.resetGame();
+      else physics.setPlunger(true);
     } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyW' || e.code === 'ArrowUp') {
-      const dir = e.code === 'ShiftLeft' ? 1 : e.code === 'ShiftRight' ? -1 : 0;
-      physics.nudge(dir);
+      physics.nudge(e.code === 'ShiftLeft' ? 1 : e.code === 'ShiftRight' ? -1 : 0);
     } else if (e.code === 'KeyC') {
       toggleCameraMode();
     } else if (e.code === 'KeyR') {
@@ -372,42 +396,31 @@ function initApp() {
 
   window.addEventListener('keyup', (e) => {
     if (e.code === 'KeyA' || e.code === 'ArrowLeft' || e.code === 'KeyZ') {
-      keyFlip.left = false;
-      syncFlippers();
+      keyFlip.left = false; syncFlippers();
     } else if (e.code === 'KeyD' || e.code === 'ArrowRight' || e.code === 'Slash') {
-      keyFlip.right = false;
-      syncFlippers();
+      keyFlip.right = false; syncFlippers();
     } else if (plungeKeys.has(e.code)) {
       physics.setPlunger(false);
     }
   });
 
   window.addEventListener('blur', () => {
-    keyFlip.left = false;
-    keyFlip.right = false;
-    activePointers.clear();
-    syncFlippers();
+    keyFlip.left = false; keyFlip.right = false; activePointers.clear(); syncFlippers();
   });
 
-  // Pointer / Multi-Touch Controls on Canvas (Left half = left flipper, Right half = right flipper)
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     const rect = canvas.getBoundingClientRect();
-    const side = e.clientX - rect.left < rect.width * 0.5 ? -1 : 1;
-    activePointers.set(e.pointerId, side);
+    activePointers.set(e.pointerId, e.clientX - rect.left < rect.width * 0.5 ? -1 : 1);
     syncFlippers();
   });
-
-  // Prevent iOS Safari scroll/zoom gestures on canvas
   canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
   canvas.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
-  // Dedicated Mobile Tactile Flipper Pads (multi-touch safe!)
   function bindFlipperPad(btn, side) {
     if (!btn) return;
     btn.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
+      e.stopPropagation(); e.preventDefault();
       activePointers.set(e.pointerId, side);
       syncFlippers();
     });
@@ -418,8 +431,7 @@ function initApp() {
 
   if (mobileNudgeBtn) {
     mobileNudgeBtn.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
+      e.stopPropagation(); e.preventDefault();
       mobileNudgeBtn.classList.add('is-pressed');
       physics.nudge(0);
     });
@@ -438,10 +450,8 @@ function initApp() {
   window.addEventListener('pointerup', endPointer);
   window.addEventListener('pointercancel', endPointer);
 
-  // Hold-to-Launch Plunger Button
   launchBtn.addEventListener('pointerdown', (e) => {
-    e.stopPropagation();
-    e.preventDefault();
+    e.stopPropagation(); e.preventDefault();
     launchBtn.classList.add('is-charging');
     physics.setPlunger(true);
   });
@@ -462,20 +472,11 @@ function initApp() {
     camBtn.textContent = cameraMode === 'dynamic' ? 'CAM: DYN' : 'CAM: FULL';
     computeBaseCamera();
   }
-  camBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleCameraMode();
-  });
-  resetBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    physics.resetGame();
-  });
-  replayBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    physics.resetGame();
-  });
+  camBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleCameraMode(); });
+  resetBtn.addEventListener('click', (e) => { e.stopPropagation(); physics.resetGame(); });
+  replayBtn.addEventListener('click', (e) => { e.stopPropagation(); physics.resetGame(); });
 
-  // Expose lightweight hooks for automated QA testing
+  // QA Hooks
   window.__PINBALL__ = {
     physics,
     particles,
@@ -485,13 +486,14 @@ function initApp() {
       physics.plungerCharge = power;
       physics.releasePlunger();
     },
-    triggerMultiball() {
-      physics.triggerMultiball();
-    },
-    burstCenter() {
-      particles.emitBumperBurst(0, -3.2, PALETTE.yellow, 1.3);
-      particles.emitBumperBurst(-3.1, -8.2, PALETTE.cyan, 1.2);
-      particles.emitBumperBurst(2.9, -8.4, PALETTE.magenta, 1.2);
+    triggerMultiball() { physics.triggerMultiball(); },
+    showcaseParticles() {
+      particles.emitBumperBurst(-4.6, -12.6, PALETTE.cyan, 1.2);
+      particles.emitBumperBurst(4.6, -12.6, PALETTE.magenta, 1.2);
+      particles.emitElectricBurst(0.0, 1.8, 0.7, 0.7, PALETTE.yellow, 1.3);
+      particles.emitSaucerEject(-8.4, -15.5, 0.8, 0.6);
+      particles.emitTargetShatter(10.4, 3.7, -1, 0, PALETTE.cyan, true);
+      particles.emitSpinnerTick(-9.6, -7.2, -1);
     },
     getState() {
       return {
@@ -503,12 +505,19 @@ function initApp() {
         gameOver: physics.gameOver,
         bumpersHit: physics.bumpersHit,
         rampsCleared: physics.rampsCleared,
-        balls: physics.balls.map((b) => ({ x: b.x, y: b.y, z: b.z, onRamp: b.onRamp })),
+        activeParticles:
+          particles.bubbles.filter((p) => p.active).length +
+          particles.rings.filter((p) => p.active).length +
+          particles.shards.filter((p) => p.active).length +
+          particles.bolts.filter((p) => p.active).length +
+          particles.splats.filter((p) => p.active).length +
+          particles.chevrons.filter((p) => p.active).length +
+          particles.vortices.filter((p) => p.active).length,
+        balls: physics.balls.map((b) => ({ x: b.x, y: b.y, z: b.z, onRamp: b.onRamp, inSaucer: b.inSaucer })),
       };
     },
   };
 
-  // Main Animation Loop
   let lastTime = performance.now();
   let elapsed = 0;
 
@@ -518,17 +527,15 @@ function initApp() {
     lastTime = now;
     elapsed += rawDt;
 
-    // Line-boil shader ALWAYS runs (even during hitstop freeze-frames for authentic comic boil!)
     SHARED_UNIFORMS.uTime.value = elapsed;
-    const targetBoilBoost = physics.multiballActive ? 1.85 : (hitstopTimer > 0 ? 2.1 : 1.0);
+    const targetBoilBoost = physics.multiballActive ? 1.85 : (hitstopTimer > 0 ? 2.15 : 1.0);
     SHARED_UNIFORMS.uGlobalBoilBoost.value +=
       (targetBoilBoost - SHARED_UNIFORMS.uGlobalBoilBoost.value) * Math.min(1, rawDt * 12);
 
-    // Hitstop Freeze-Frame handling
     let simDt = rawDt;
     if (hitstopTimer > 0) {
       hitstopTimer = Math.max(0, hitstopTimer - rawDt);
-      simDt = 0; // Freeze ball physics briefly on big comic impacts!
+      simDt = 0;
     }
 
     if (simDt > 0) {
@@ -536,10 +543,8 @@ function initApp() {
       tableView.update(simDt, elapsed);
     }
 
-    // Particles keep simmering slightly even during hitstop (25% speed for crisp impact readability)
-    particles.update(simDt > 0 ? simDt : rawDt * 0.25, physics.multiballActive);
+    particles.update(simDt > 0 ? simDt : rawDt * 0.25);
 
-    // Status pill timer (keep MULTIBALL visible while active)
     if (statusBannerTimer > 0) {
       statusBannerTimer -= rawDt;
       if (statusBannerTimer <= 0) {
@@ -556,7 +561,6 @@ function initApp() {
       statusPillEl.hidden = true;
     }
 
-    // Impact Flash Veil Decay
     if (veilAlpha > 0.005) {
       veilAlpha = Math.max(0, veilAlpha - rawDt * 2.2);
       flashVeil.style.background = veilColor;
@@ -565,38 +569,34 @@ function initApp() {
       flashVeil.style.opacity = '0';
     }
 
-    // Dynamic Camera Follow + Trauma Shake + Zoom Punch
+    // Smooth Full-Screen Dynamic Ball Follow!
     let followX = 0;
     let followZ = 0;
     if (cameraMode === 'dynamic' && physics.balls.length > 0) {
       let avgX = 0;
       let avgZ = 0;
-      for (const b of physics.balls) {
-        avgX += b.x;
-        avgZ += b.z;
-      }
+      for (const b of physics.balls) { avgX += b.x; avgZ += b.z; }
       avgX /= physics.balls.length;
       avgZ /= physics.balls.length;
-      followX = THREE.MathUtils.clamp(avgX * 0.10, -1.0, 1.0);
-      followZ = THREE.MathUtils.clamp(avgZ * 0.09, -1.35, 1.35);
+      const isPortrait = window.innerWidth / Math.max(window.innerHeight, 1) < 0.78;
+      followX = THREE.MathUtils.clamp(avgX * (isPortrait ? 0.12 : 0.16), -2.2, 2.2);
+      followZ = THREE.MathUtils.clamp((avgZ - 1.0) * (isPortrait ? 0.26 : 0.42), -10.5, 6.5);
     }
 
-    const desiredLookX = baseCamLook.x + followX * 0.55;
-    const desiredLookZ = baseCamLook.z + followZ * 0.65;
-    const desiredPosX = baseCamPos.x + followX * 0.7;
-    const desiredPosY = baseCamPos.y - zoomPunch * 0.85;
-    const desiredPosZ = baseCamPos.z + followZ * 0.7 - zoomPunch * 0.65;
+    const desiredLookX = baseCamLook.x + followX * 0.45;
+    const desiredLookZ = baseCamLook.z + followZ * 0.85;
+    const desiredPosX = baseCamPos.x + followX * 0.55;
+    const desiredPosY = baseCamPos.y - zoomPunch * 0.9;
+    const desiredPosZ = baseCamPos.z + followZ * 0.85 - zoomPunch * 0.65;
 
-    const damp = 1 - Math.exp(-7.5 * rawDt);
+    const damp = 1 - Math.exp(-6.5 * rawDt);
     curLook.x += (desiredLookX - curLook.x) * damp;
     curLook.y += (baseCamLook.y - curLook.y) * damp;
     curLook.z += (desiredLookZ - curLook.z) * damp;
-
     curPos.x += (desiredPosX - curPos.x) * damp;
     curPos.y += (desiredPosY - curPos.y) * damp;
     curPos.z += (desiredPosZ - curPos.z) * damp;
 
-    // Trauma Shake (stepped slightly for punchy comic recoil)
     shakeTrauma = Math.max(0, shakeTrauma - rawDt * 2.4);
     zoomPunch = Math.max(0, zoomPunch - rawDt * 5.5);
     shakeKickX *= Math.exp(-14 * rawDt);
@@ -610,7 +610,6 @@ function initApp() {
     camera.position.set(curPos.x + jitterX, curPos.y + jitterY, curPos.z + jitterZ);
     camera.lookAt(curLook.x + jitterX * 0.4, curLook.y, curLook.z + jitterZ * 0.4);
 
-    // Update launch button fill gauge while charging
     if (physics.plungerCharging) {
       launchBtn.style.setProperty('--charge', `${Math.round(physics.plungerCharge * 100)}%`);
     } else {

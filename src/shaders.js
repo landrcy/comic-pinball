@@ -26,9 +26,7 @@ export const SHARED_UNIFORMS = {
 };
 
 /**
- * Custom Pop-Art CMYK Comic Cel + Screen-Space Ben-Day Halftone + Crosshatch + Fresnel Ink Shader.
- * Pure geometric surfaces get crisp 3-band toon lighting, angled halftone dots in shadows,
- * hard specular shine bands, impact flash, and optional subtle boiling edge displacement.
+ * Custom Pop-Art CMYK Comic Cel + Screen-Space Ben-Day Halftone + Fresnel Ink Shader.
  */
 export function createComicMaterial({
   color = PALETTE.paper,
@@ -120,9 +118,7 @@ export function createComicMaterial({
       varying vec3 vWorldPos;
       varying vec2 vUv;
 
-      // Crisp screen-space rotated Ben-Day halftone pattern
       float halftoneMask(vec2 fragCoord, float scale, float coverage) {
-        // Rotate 35 deg for classic comic print angle
         float c = 0.81915;
         float s = 0.57358;
         vec2 rot = vec2(c * fragCoord.x - s * fragCoord.y, s * fragCoord.x + c * fragCoord.y);
@@ -146,33 +142,27 @@ export function createComicMaterial({
         }
 
         float NdotL = dot(N, L);
-
-        // Stepped 3-tone comic cel shading
         float litBand = smoothstep(0.18, 0.24, NdotL);
         float hiBand = smoothstep(0.76, 0.81, NdotL);
 
         vec3 col = mix(shadowCol, albedo, litBand);
         col = mix(col, min(albedo * 1.16 + vec3(0.08), vec3(1.0)), hiBand * 0.55);
 
-        // Ben-Day halftone dots in shadow & mid-shadow transition
         float shadowCoverage = clamp((0.44 - NdotL) * 1.05, 0.0, 0.88);
         if (shadowCoverage > 0.02 && uHalftoneStrength > 0.01) {
           float dots = halftoneMask(gl_FragCoord.xy, uHalftoneScale, shadowCoverage);
           col = mix(col, uDotColor, dots * uHalftoneStrength);
         }
 
-        // Crisp hard-edge comic specular highlight band
         vec3 H = normalize(L + V);
         float spec = pow(max(dot(N, H), 0.0), 24.0);
         float specBand = step(0.48, spec);
         col = mix(col, vec3(1.0, 0.995, 0.96), specBand * uSpecStrength);
 
-        // Subtle graphic ink rim on grazing curves
         float fresnel = 1.0 - max(dot(N, V), 0.0);
         float inkRim = smoothstep(0.68, 0.77, fresnel) * uRimStrength;
         col = mix(col, vec3(0.05, 0.05, 0.08), inkRim);
 
-        // Emissive pop + hit impact flash (snaps toward bright white/yellow)
         col += albedo * uEmissive;
         if (uFlash > 0.01) {
           vec3 flashCol = mix(vec3(1.0, 0.95, 0.35), vec3(1.0, 1.0, 0.98), uFlash);
@@ -187,12 +177,10 @@ export function createComicMaterial({
 
 /**
  * Hand-drawn 11fps "Line Boil" Inverted-Hull Ink Outline Shader.
- * Displaces vertices along normals + jittered tangent directions stepped at 11fps,
- * so every geometric shape's thick black ink silhouette constantly boils like animated comic ink.
  */
 export function createBoilOutlineMaterial({
-  thickness = 0.085,
-  boilAmp = 0.045,
+  thickness = 0.095,
+  boilAmp = 0.048,
   color = PALETTE.ink,
 } = {}) {
   return new THREE.ShaderMaterial({
@@ -222,20 +210,15 @@ export function createBoilOutlineMaterial({
       }
 
       void main() {
-        // Stepped comic animation frame (11fps hand-drawn line boil!)
         float frame = floor(uTime * uBoilFps);
-
-        // Quantize position slightly so adjacent vertices share coherent boiling strokes
-        // while keeping corners sketchy and alive
-        vec3 qPos = floor(position * 4.5 + 0.5);
+        vec3 qPos = floor(position * 4.2 + 0.5);
         float n1 = hash31(qPos + vec3(frame * 1.17, frame * 2.31, frame * 0.67)) * 2.0 - 1.0;
         float n2 = hash31(qPos + vec3(frame * 3.11, frame * 0.89, frame * 1.73)) * 2.0 - 1.0;
         float n3 = hash31(qPos + vec3(frame * 0.43, frame * 1.93, frame * 2.77)) * 2.0 - 1.0;
 
-        float boost = uGlobalBoilBoost + uFlash * 1.8;
+        float boost = uGlobalBoilBoost + uFlash * 1.85;
         float thick = uThickness * (1.0 + uFlash * 0.65) + n1 * uBoilAmp * boost;
 
-        // Build perpendicular tangent basis for authentic lateral hand-drawn wobble
         vec3 N = normalize(normal);
         vec3 up = abs(N.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
         vec3 T = normalize(cross(up, N));
@@ -256,9 +239,6 @@ export function createBoilOutlineMaterial({
   });
 }
 
-/**
- * Helper: wraps any Three.js BufferGeometry into a comic-shaded mesh + boiling ink outline pair.
- */
 export function createComicMesh(geometry, materialOpts = {}, outlineOpts = {}) {
   const mat = createComicMaterial(materialOpts);
   const mesh = new THREE.Mesh(geometry, mat);
@@ -274,9 +254,9 @@ export function createComicMesh(geometry, materialOpts = {}, outlineOpts = {}) {
 }
 
 /**
- * Generates a crisp 1024x2048 Classic Pop-Art CMYK Geometric Playfield CanvasTexture.
- * Pure geometric shapes: Ben-Day halftone fields, bold chevrons, concentric boiling-well rings,
- * crisp lane guides, CMYK rollover badges, and shooter lane speed stripes.
+ * Generates a crisp 1024x2048 Pop-Art CMYK Geometric Playfield Texture for the expanded board:
+ * X in [-13.5, +15.5] (width = 29.0, center X = +1.0)
+ * Z in [-28.5, +25.5] (length = 54.0, center Z = -1.5)
  */
 export function createPlayfieldTexture() {
   const W = 1024;
@@ -286,17 +266,18 @@ export function createPlayfieldTexture() {
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  // Map table coords X in [-10.0, +11.4] -> [0, W], Z in [-20.0, +20.0] -> [0, H]
-  const tx = (x) => ((x + 10.0) / 21.4) * W;
-  const tz = (z) => ((z + 20.0) / 40.0) * H;
-  const sc = W / 21.4;
+  const tx = (x) => ((x + 13.5) / 29.0) * W;
+  const tz = (z) => ((z + 28.5) / 54.0) * H;
+  const scX = W / 29.0;
+  const scZ = H / 54.0;
+  const sc = (scX + scZ) * 0.5;
 
   // 1. Base Stark Comic Paper White
   ctx.fillStyle = '#FFFDF5';
   ctx.fillRect(0, 0, W, H);
 
-  // 2. Subtle comic grid & diagonal Ben-Day halftone background panels
-  const drawHalftoneBand = (cx, cz, maxR, color, step = 18, maxDot = 6.5) => {
+  // 2. Ben-Day halftone radial zones across the spacious playfield
+  const drawHalftoneBand = (cx, cz, maxR, color, step = 18, maxDot = 6.2) => {
     ctx.fillStyle = color;
     const px = tx(cx);
     const pz = tz(cz);
@@ -322,162 +303,163 @@ export function createPlayfieldTexture() {
     }
   };
 
-  // Large pop-art CMYK Ben-Day radial zones
-  drawHalftoneBand(-3.1, -8.2, 6.2, 'rgba(0, 212, 255, 0.28)', 16, 6.2);
-  drawHalftoneBand(2.9, -8.4, 6.2, 'rgba(255, 0, 110, 0.24)', 16, 6.2);
-  drawHalftoneBand(0.0, -3.2, 6.4, 'rgba(255, 215, 0, 0.34)', 16, 6.4);
-  drawHalftoneBand(0.0, 11.2, 7.5, 'rgba(0, 212, 255, 0.16)', 18, 5.4);
-  drawHalftoneBand(0.0, 16.5, 5.5, 'rgba(255, 30, 56, 0.22)', 16, 5.5);
+  drawHalftoneBand(-4.6, -12.6, 6.2, 'rgba(0, 212, 255, 0.26)', 16, 5.8);
+  drawHalftoneBand(4.6, -12.6, 6.2, 'rgba(255, 0, 110, 0.24)', 16, 5.8);
+  drawHalftoneBand(0.0, -7.2, 6.0, 'rgba(255, 220, 0, 0.34)', 16, 6.0);
+  drawHalftoneBand(0.0, -17.0, 5.8, 'rgba(255, 30, 56, 0.24)', 16, 5.8);
+  drawHalftoneBand(-8.4, -15.5, 4.8, 'rgba(0, 212, 255, 0.28)', 15, 5.6);
+  drawHalftoneBand(0.0, 1.8, 7.2, 'rgba(255, 230, 0, 0.20)', 18, 5.4);
+  drawHalftoneBand(0.0, 14.5, 8.2, 'rgba(0, 212, 255, 0.14)', 18, 5.0);
+  drawHalftoneBand(0.0, 21.5, 6.5, 'rgba(255, 30, 56, 0.20)', 16, 5.4);
 
-  // 3. Geometric Pop-Art Sunburst Rays behind the center diamond
+  // 3. Center Whirl-Prism Sunburst + Geometric Medallion at (0, 1.8)
   ctx.save();
-  ctx.translate(tx(0), tz(3.2));
-  const rayCount = 16;
-  for (let i = 0; i < rayCount; i++) {
-    const a0 = (i / rayCount) * Math.PI * 2;
-    const a1 = ((i + 0.45) / rayCount) * Math.PI * 2;
+  ctx.translate(tx(0), tz(1.8));
+  for (let i = 0; i < 16; i++) {
+    const a0 = (i / 16) * Math.PI * 2;
+    const a1 = ((i + 0.45) / 16) * Math.PI * 2;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.arc(0, 0, 4.4 * sc, a0, a1);
+    ctx.arc(0, 0, 5.4 * sc, a0, a1);
     ctx.closePath();
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 230, 0, 0.26)' : 'rgba(255, 0, 110, 0.10)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 230, 0, 0.24)' : 'rgba(0, 212, 255, 0.12)';
     ctx.fill();
   }
   ctx.restore();
 
-  // 4. Center Geometric Concentric Medallion (clean pop-art emblem, zero text clutter)
   const drawPoly = (cx, cz, r, sides, rot, fill, stroke, lineW) => {
     ctx.beginPath();
     for (let i = 0; i < sides; i++) {
       const a = rot + (i / sides) * Math.PI * 2;
-      const x = tx(cx) + Math.cos(a) * r * sc;
-      const y = tz(cz) + Math.sin(a) * r * sc;
+      const x = tx(cx) + Math.cos(a) * r * scX;
+      const y = tz(cz) + Math.sin(a) * r * scZ;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
     ctx.closePath();
-    if (fill) {
-      ctx.fillStyle = fill;
-      ctx.fill();
-    }
-    if (stroke) {
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = lineW;
-      ctx.stroke();
-    }
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineW; ctx.stroke(); }
   };
 
-  drawPoly(0, 3.2, 3.1, 8, Math.PI / 8, '#FFFDF5', '#0D0D14', 8);
-  drawPoly(0, 3.2, 2.45, 8, Math.PI / 8, '#00D4FF', '#0D0D14', 6);
-  drawPoly(0, 3.2, 1.75, 4, 0, '#FFE600', '#0D0D14', 6);
-  drawPoly(0, 3.2, 0.95, 4, Math.PI / 4, '#FF006E', '#0D0D14', 6);
-  drawPoly(0, 3.2, 0.42, 8, 0, '#FFFDF5', '#0D0D14', 5);
+  drawPoly(0, 1.8, 3.6, 8, Math.PI / 8, '#FFFDF5', '#0D0D14', 7);
+  drawPoly(0, 1.8, 2.8, 8, Math.PI / 8, '#00D4FF', '#0D0D14', 6);
+  drawPoly(0, 1.8, 2.0, 4, 0, '#FFE600', '#0D0D14', 6);
+  drawPoly(0, 1.8, 1.1, 4, Math.PI / 4, '#FF006E', '#0D0D14', 5);
 
-  // 5. Pop-Bumper Boiling Well Circles (thick inked concentric targets under the 3 bumpers)
+  // 4. Lower Center Geometric Target Ring (above flippers, spacious clean sightline)
+  drawPoly(0, 10.6, 2.5, 6, Math.PI / 6, '#FFFDF5', '#0D0D14', 6);
+  drawPoly(0, 10.6, 1.7, 6, Math.PI / 6, '#FFE600', '#0D0D14', 5);
+  drawPoly(0, 10.6, 0.85, 3, -Math.PI / 2, '#FF006E', '#0D0D14', 5);
+
+  // 5. Pop-Bumper Dashed Target Rings (4 spaced bumpers)
   const bumperWells = [
-    { x: -3.1, z: -8.2, col: '#00D4FF' },
-    { x: 2.9, z: -8.4, col: '#FF006E' },
-    { x: 0.0, z: -3.2, col: '#FFE600' },
+    { x: -4.6, z: -12.6, col: '#00D4FF' },
+    { x: 4.6, z: -12.6, col: '#FF006E' },
+    { x: 0.0, z: -7.2, col: '#FFE600' },
+    { x: 0.0, z: -17.0, col: '#FF1E38' },
   ];
   for (const b of bumperWells) {
     ctx.beginPath();
-    ctx.arc(tx(b.x), tz(b.z), 2.55 * sc, 0, Math.PI * 2);
+    ctx.ellipse(tx(b.x), tz(b.z), 2.35 * scX, 2.35 * scZ, 0, 0, Math.PI * 2);
     ctx.fillStyle = b.col;
-    ctx.globalAlpha = 0.22;
+    ctx.globalAlpha = 0.2;
     ctx.fill();
     ctx.globalAlpha = 1;
     ctx.strokeStyle = '#0D0D14';
-    ctx.lineWidth = 6;
-    ctx.setLineDash([16, 10]);
+    ctx.lineWidth = 5;
+    ctx.setLineDash([14, 10]);
     ctx.stroke();
     ctx.setLineDash([]);
-
-    ctx.beginPath();
-    ctx.arc(tx(b.x), tz(b.z), 1.98 * sc, 0, Math.PI * 2);
-    ctx.strokeStyle = '#0D0D14';
-    ctx.lineWidth = 7;
-    ctx.stroke();
   }
 
-  // 6. Bold Geometric Chevrons pointing to the Right Ramp, Left Drop Targets & Center Lanes
+  // Kickback Saucer Target Ring at (-8.4, -15.5)
+  drawPoly(-8.4, -15.5, 2.1, 6, 0, 'rgba(0,212,255,0.28)', '#0D0D14', 6);
+
+  // 6. Bold Geometric Chevrons pointing to Major Shot Lanes (Spinner, Ramp, Drop Bank, Standup Gems)
   const drawChevron = (cx, cz, angle, size, fill) => {
     ctx.save();
     ctx.translate(tx(cx), tz(cz));
     ctx.rotate(angle);
-    const s = size * sc;
+    const sx = size * scX;
+    const sy = size * scZ;
     ctx.beginPath();
-    ctx.moveTo(0, -s * 0.9);
-    ctx.lineTo(s * 0.82, s * 0.45);
-    ctx.lineTo(0, s * 0.05);
-    ctx.lineTo(-s * 0.82, s * 0.45);
+    ctx.moveTo(0, -sy * 0.9);
+    ctx.lineTo(sx * 0.85, sy * 0.45);
+    ctx.lineTo(0, sy * 0.05);
+    ctx.lineTo(-sx * 0.85, sy * 0.45);
     ctx.closePath();
     ctx.fillStyle = fill;
     ctx.fill();
     ctx.strokeStyle = '#0D0D14';
-    ctx.lineWidth = 6;
-    ctx.lineJoin = 'miter';
+    ctx.lineWidth = 5;
     ctx.stroke();
     ctx.restore();
   };
 
-  // Ramp lead-in chevrons (pointing up-right toward ramp entry at x=5.5, z=-5.6)
-  drawChevron(4.5, 1.8, 0.18, 1.05, '#FFE600');
-  drawChevron(4.95, -0.4, 0.18, 1.05, '#FF1E38');
-  drawChevron(5.35, -2.6, 0.18, 1.05, '#00D4FF');
+  // Right Ramp entry chevrons (pointing up-right to x=8.2, z=-8.6)
+  drawChevron(5.8, -0.5, 0.22, 1.1, '#FFE600');
+  drawChevron(6.4, -3.0, 0.22, 1.1, '#FF1E38');
+  drawChevron(7.0, -5.5, 0.22, 1.1, '#00D4FF');
 
-  // Drop-target lead-in chevrons (pointing left toward left bank)
-  drawChevron(-4.8, 1.2, -1.15, 0.95, '#FF006E');
-  drawChevron(-5.2, -1.2, -1.15, 0.95, '#FFE600');
-  drawChevron(-5.4, -3.5, -1.15, 0.95, '#00D4FF');
+  // Left Spinner orbit chevrons (pointing up-left to x=-9.8, z=-7.2)
+  drawChevron(-7.6, -1.2, -0.22, 1.05, '#00D4FF');
+  drawChevron(-8.3, -3.8, -0.22, 1.05, '#FF006E');
 
-  // Center flipper aim triangles
-  drawChevron(0.0, 9.2, 0.0, 1.05, '#FFE600');
-  drawChevron(0.0, 7.2, 0.0, 0.82, '#00D4FF');
+  // Left Drop Bank arrows (pointing left toward x=-10.8)
+  drawChevron(-7.6, 5.2, -1.35, 0.9, '#FF006E');
+  drawChevron(-7.9, 2.6, -1.35, 0.9, '#FFE600');
 
-  // 7. Shooter Lane Diagonal Comic Hazard / Speed Stripes (right side x in [9.3, 10.9])
+  // Right Standup Gem arrows (pointing right toward x=+10.4)
+  drawChevron(7.4, 5.0, 1.35, 0.9, '#00D4FF');
+  drawChevron(7.7, 2.4, 1.35, 0.9, '#FFE600');
+
+  // Center Aim Chevrons
+  drawChevron(0.0, 14.8, 0.0, 1.1, '#FFE600');
+  drawChevron(0.0, 7.2, 0.0, 0.95, '#00D4FF');
+
+  // 7. Shooter Lane Comic Diagonal Hazard Stripes (right side x in [12.9, 14.7])
   ctx.save();
   ctx.beginPath();
-  ctx.rect(tx(9.25), tz(-11.0), 1.75 * sc, 29.8 * sc);
+  ctx.rect(tx(12.85), tz(-15.0), 1.95 * scX, 39.2 * scZ);
   ctx.clip();
   ctx.fillStyle = '#FFE600';
-  ctx.fillRect(tx(9.25), tz(-11.0), 1.75 * sc, 29.8 * sc);
+  ctx.fillRect(tx(12.85), tz(-15.0), 1.95 * scX, 39.2 * scZ);
   ctx.fillStyle = '#0D0D14';
-  for (let z = -12; z < 21; z += 1.7) {
+  for (let z = -16; z < 26; z += 2.0) {
     ctx.beginPath();
-    ctx.moveTo(tx(9.0), tz(z));
-    ctx.lineTo(tx(11.3), tz(z - 0.85));
-    ctx.lineTo(tx(11.3), tz(z - 0.25));
-    ctx.lineTo(tx(9.0), tz(z + 0.6));
+    ctx.moveTo(tx(12.5), tz(z));
+    ctx.lineTo(tx(15.2), tz(z - 1.0));
+    ctx.lineTo(tx(15.2), tz(z - 0.3));
+    ctx.lineTo(tx(12.5), tz(z + 0.7));
     ctx.closePath();
     ctx.fill();
   }
   ctx.restore();
 
-  // 8. Upper Rollover Lane Stripes (C, M, Y at top)
-  const laneXs = [-2.6, 0.0, 2.6];
-  const laneCols = ['#00D4FF', '#FF006E', '#FFE600'];
+  // 8. 4 Upper Rollover Lane Stripes (C, M, Y, K at z=-22.0)
+  const laneXs = [-4.2, -1.4, 1.4, 4.2];
+  const laneCols = ['#00D4FF', '#FF006E', '#FFE600', '#FF1E38'];
   laneXs.forEach((lx, idx) => {
     ctx.fillStyle = laneCols[idx];
-    ctx.fillRect(tx(lx - 0.72), tz(-16.2), 1.44 * sc, 3.0 * sc);
+    ctx.fillRect(tx(lx - 0.8), tz(-23.6), 1.6 * scX, 3.2 * scZ);
     ctx.strokeStyle = '#0D0D14';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(tx(lx - 0.72), tz(-16.2), 1.44 * sc, 3.0 * sc);
+    ctx.lineWidth = 5;
+    ctx.strokeRect(tx(lx - 0.8), tz(-23.6), 1.6 * scX, 3.2 * scZ);
   });
 
-  // 9. Drain Warning Graphic Band at Bottom
+  // 9. Drain Warning Band + Inlane Ink Guides
   ctx.fillStyle = '#FF1E38';
-  ctx.globalAlpha = 0.16;
-  ctx.fillRect(tx(-9.0), tz(16.2), 18.0 * sc, 3.8 * sc);
+  ctx.globalAlpha = 0.14;
+  ctx.fillRect(tx(-12.5), tz(20.8), 25.0 * scX, 4.6 * scZ);
   ctx.globalAlpha = 1.0;
 
-  // Bold ink lane guide lines toward flippers
   ctx.strokeStyle = '#0D0D14';
   ctx.lineWidth = 6;
   ctx.beginPath();
-  ctx.moveTo(tx(-7.3), tz(11.6));
-  ctx.lineTo(tx(-4.35), tz(14.5));
-  ctx.moveTo(tx(7.3), tz(11.6));
-  ctx.lineTo(tx(4.35), tz(14.5));
+  ctx.moveTo(tx(-9.6), tz(15.6));
+  ctx.lineTo(tx(-5.15), tz(19.2));
+  ctx.moveTo(tx(9.6), tz(15.6));
+  ctx.lineTo(tx(5.15), tz(19.2));
   ctx.stroke();
 
   const tex = new THREE.CanvasTexture(canvas);
