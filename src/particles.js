@@ -974,6 +974,7 @@ export class BoilingParticleSystem {
           });
         }
         if (b.maxScale > 0.25) {
+          this.onBubblePop?.();
           for (let d = 0; d < 2; d++) {
             const a = Math.random() * Math.PI * 2;
             this.spawnShard({

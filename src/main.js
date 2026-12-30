@@ -3,6 +3,7 @@ import { PALETTE, SHARED_UNIFORMS } from './shaders.js';
 import { BoilingParticleSystem } from './particles.js';
 import { PinballPhysics } from './physics.js';
 import { PinballTableView } from './table.js';
+import { SFX } from './audio.js';
 
 function initApp() {
   const canvas = document.getElementById('game-canvas');
@@ -13,6 +14,7 @@ function initApp() {
   const ballsEl = document.getElementById('hud-balls');
   const statusPillEl = document.getElementById('hud-status');
   const launchBtn = document.getElementById('launch-btn');
+  const sfxBtn = document.getElementById('sfx-btn');
   const camBtn = document.getElementById('cam-btn');
   const resetBtn = document.getElementById('reset-btn');
   const hintBar = document.getElementById('hint-bar');
@@ -30,6 +32,11 @@ function initApp() {
     try { if (navigator.vibrate) navigator.vibrate(pattern); } catch {}
   };
 
+  // Unlock real recorded CC0 WAV audio on first user gesture (iOS Safari + Desktop safe)
+  const unlockAudio = () => SFX.unlock();
+  window.addEventListener('pointerdown', unlockAudio, { passive: true });
+  window.addEventListener('keydown', unlockAudio, { passive: true });
+
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -41,7 +48,7 @@ function initApp() {
   const scene = new THREE.Scene();
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 220);
-  let cameraMode = 'dynamic'; // 'dynamic' (full-screen zoomed follow) | 'full' (entire board locked)
+  let cameraMode = 'dynamic';
 
   // Hitstop & Camera Shake State
   let hitstopTimer = 0;
@@ -55,6 +62,7 @@ function initApp() {
 
   // 10-Type Event-Driven Boiling Particle System (ZERO random idle particles!)
   const particles = new BoilingParticleSystem(scene);
+  particles.onBubblePop = () => SFX.play('bubble_pop', 0.8);
 
   function addImpactJuice({
     hitstop = 0.024,
@@ -111,28 +119,22 @@ function initApp() {
         kickX: -nx * 0.55,
         kickZ: -nz * 0.55,
         zoom: 0.65,
-        flashColor: color === PALETTE.cyan ? '#00D4FF' : color === PALETTE.magenta ? '#FF006E' : '#FFE600',
+        flashColor: '#FF1E38',
         flashAlpha: 0.14,
       });
     },
-    onWhirlHit(x, z, nx, nz) {
-      particles.emitElectricBurst(x, z, nx, nz, PALETTE.yellow, 1.25);
-      particles.spawnVortex({ x, y: 0.7, z, vy: 8.0, startScale: 0.6, endScale: 3.4, life: 0.42, color: PALETTE.cyan });
-      haptic(18);
-      addImpactJuice({ hitstop: 0.034, trauma: 0.46, kickX: -nx * 0.6, kickZ: -nz * 0.6, zoom: 0.7, flashColor: '#FFE600', flashAlpha: 0.14 });
-    },
-    onSaucerCharge(x, z) {
-      particles.emitSaucerCharge(x, z);
-    },
-    onSaucerEject(x, z, dx, dz) {
-      particles.emitSaucerEject(x, z, dx, dz);
-      haptic([18, 25, 22]);
-      addImpactJuice({ hitstop: 0.048, trauma: 0.62, kickX: -dx * 0.85, kickZ: -dz * 0.85, zoom: 1.05, flashColor: '#00D4FF', flashAlpha: 0.20 });
-      showStatusPill('SAUCER EJECT!', '#00D4FF', 1.4);
-    },
-    onSpinnerTick(x, z, dirZ) {
-      particles.emitSpinnerTick(x, z, dirZ);
-      haptic(6);
+    onOrbitShot(x, z, side) {
+      for (let i = 0; i < 4; i++) {
+        particles.spawnChevron({
+          x, y: 0.85, z: z - i * 0.6,
+          vx: -side * 2.5, vy: 1.8, vz: -16,
+          scale: 0.9, life: 0.34, color: i % 2 === 0 ? PALETTE.magenta : PALETTE.yellow,
+        });
+      }
+      particles.spawnVortex({ x, y: 0.6, z, vy: 7.5, startScale: 0.5, endScale: 2.6, life: 0.38, color: PALETTE.magenta });
+      haptic(14);
+      addImpactJuice({ hitstop: 0.018, trauma: 0.24, zoom: 0.35 });
+      showStatusPill(side < 0 ? 'LEFT ORBIT' : 'RIGHT ORBIT', '#FF006E', 1.2);
     },
     onSlingshotHit(x, z, nx, nz, color) {
       particles.emitElectricBurst(x, z, nx, nz, color, 1.0);
@@ -142,32 +144,26 @@ function initApp() {
     onDropTargetHit(x, z, nx, nz, color) {
       particles.emitTargetShatter(x, z, nx, nz, color, false);
       haptic(22);
-      addImpactJuice({ hitstop: 0.04, trauma: 0.52, kickX: 0.65, zoom: 0.8, flashColor: '#FFE600', flashAlpha: 0.16 });
+      addImpactJuice({ hitstop: 0.04, trauma: 0.52, kickZ: 0.55, zoom: 0.8, flashColor: '#FFE600', flashAlpha: 0.16 });
     },
     onStandupHit(x, z, nx, nz, color) {
       particles.emitTargetShatter(x, z, nx, nz, color, true);
-      haptic(18);
-      addImpactJuice({ hitstop: 0.032, trauma: 0.42, kickX: -0.55, zoom: 0.65, flashColor: '#00D4FF', flashAlpha: 0.14 });
+      haptic(16);
+      addImpactJuice({ hitstop: 0.03, trauma: 0.40, kickX: -nx * 0.5, zoom: 0.6, flashColor: '#FFE600', flashAlpha: 0.12 });
     },
     onOverdriveStart() {
       particles.emitMultiballEruption();
       haptic([20, 25, 30]);
       addImpactJuice({ hitstop: 0.055, trauma: 0.72, zoom: 1.2, flashColor: '#FFE600', flashAlpha: 0.22 });
-      showStatusPill('2× OVERDRIVE + KICKBACK', '#FFE600', 2.2);
-    },
-    onKickback(x, z) {
-      particles.emitSaucerEject(x, z, 0, -1);
-      haptic(24);
-      addImpactJuice({ hitstop: 0.036, trauma: 0.5, kickZ: 0.75, zoom: 0.8, flashColor: '#00D4FF', flashAlpha: 0.18 });
-      showStatusPill('KICKBACK SAVE!', '#00D4FF', 1.6);
+      showStatusPill('2× OVERDRIVE!', '#FFE600', 2.2);
     },
     onRolloverHit(x, z, color) {
       particles.emitElectricBurst(x, z, 0, 1, color, 0.72);
       addImpactJuice({ hitstop: 0.012, trauma: 0.16, zoom: 0.2 });
     },
     onMultiplierUp(mult) {
-      particles.emitBumperBurst(0, -22.0, PALETTE.yellow, 1.2);
-      particles.spawnVortex({ x: 0, y: 0.6, z: -22.0, vy: 8.5, startScale: 0.8, endScale: 4.4, life: 0.5, color: PALETTE.yellow });
+      particles.emitBumperBurst(0, -20.8, PALETTE.yellow, 1.2);
+      particles.spawnVortex({ x: 0, y: 0.6, z: -20.8, vy: 8.5, startScale: 0.8, endScale: 4.2, life: 0.5, color: PALETTE.yellow });
       haptic([18, 30, 24]);
       addImpactJuice({ hitstop: 0.042, trauma: 0.5, zoom: 0.9, flashColor: '#FFE600', flashAlpha: 0.18 });
       showStatusPill(`${mult}× MULTIPLIER`, '#FFE600', 1.8);
@@ -177,10 +173,10 @@ function initApp() {
       particles.spawnVortex({ x, y: 0.6, z, vy: 8.0, startScale: 0.6, endScale: 3.2, life: 0.45, color: PALETTE.cyan });
       haptic(20);
       addImpactJuice({ hitstop: 0.045, trauma: 0.48, kickZ: -0.65, zoom: 0.95, flashColor: '#00D4FF', flashAlpha: 0.18 });
-      showStatusPill('RAMP LOCK', '#00D4FF', 1.5);
+      showStatusPill('RAMP COMBO!', '#00D4FF', 1.4);
     },
     onRampComplete(x, z) {
-      particles.emitElectricBurst(x, z, 0, 1, PALETTE.yellow, 0.85);
+      particles.emitElectricBurst(x, z, 0, 1, PALETTE.cyan, 0.85);
     },
     onFlipperHit(x, z, vx, vz) {
       particles.emitFlipperHit(x, z, vx, vz);
@@ -202,7 +198,7 @@ function initApp() {
       addImpactJuice({ hitstop: 0.01, trauma: 0.42, kickX: dirX * 0.95, kickZ: -0.45, zoom: 0.3 });
     },
     onBallSaved() {
-      particles.emitBumperBurst(0, 21.4, PALETTE.cyan, 1.1);
+      particles.emitBumperBurst(0, 18.8, PALETTE.cyan, 1.1);
       haptic([15, 25, 20]);
       addImpactJuice({ hitstop: 0.035, trauma: 0.45, zoom: 0.7, flashColor: '#00D4FF', flashAlpha: 0.2 });
       showStatusPill('BALL SAVED', '#00D4FF', 1.6);
@@ -214,7 +210,7 @@ function initApp() {
       showStatusPill(isJackpot ? 'JACKPOT +3500' : 'MULTIBALL!', '#FF006E', 2.4);
     },
     onBallDrain(_ballsLeft) {
-      particles.emitBumperBurst(0, 24.0, PALETTE.crimson, 0.95);
+      particles.emitBumperBurst(0, 21.0, PALETTE.crimson, 0.95);
       haptic(25);
       addImpactJuice({ hitstop: 0.03, trauma: 0.5, kickZ: 0.7, flashColor: '#FF1E38', flashAlpha: 0.18 });
     },
@@ -228,12 +224,11 @@ function initApp() {
 
   tableView = new PinballTableView(scene, physics);
 
-  // Full-Screen Tight Arcade Camera Framing!
-  // Fills the entire screen edge-to-edge on mobile and vertically on desktop with smooth dynamic follow!
+  // Full-Screen Williams Arcade Framing!
   const baseCamPos = new THREE.Vector3();
   const baseCamLook = new THREE.Vector3();
-  const curLook = new THREE.Vector3(1.0, 0, 2.0);
-  const curPos = new THREE.Vector3(1.0, 36, 26);
+  const curLook = new THREE.Vector3(1.0, 0, 1.5);
+  const curPos = new THREE.Vector3(1.0, 34, 24);
 
   function computeBaseCamera() {
     const w = window.innerWidth;
@@ -243,39 +238,38 @@ function initApp() {
     const isShortLandscape = h < 520 && aspect > 1.25;
 
     camera.aspect = aspect;
-    camera.fov = isPortraitPhone ? 44 : isShortLandscape ? 46 : 42;
+    camera.fov = isPortraitPhone ? 44 : isShortLandscape ? 46 : 41;
     camera.updateProjectionMatrix();
 
     const vFov = THREE.MathUtils.degToRad(camera.fov);
     const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
 
-    // Expanded cabinet spans X in [-14.4, +16.4] (w=30.8, cx=1.0), Z in [-29.4, +26.2] (len=55.6, cz=-1.6)
+    // Williams cabinet spans X in [-12.85, +14.85] (w=27.7, cx=1.0), Z in [-26.4, +23.2] (len=49.6)
     let dist;
     let pitch;
     let lookZ;
 
     if (cameraMode === 'full') {
-      const widthNeed = ((isPortraitPhone ? 34.5 : 32.2) / 2) / Math.tan(hFov / 2);
-      const heightNeed = ((isPortraitPhone ? 61.0 : 57.5) / 2) / Math.tan(vFov / 2);
+      const widthNeed = ((isPortraitPhone ? 31.2 : 29.2) / 2) / Math.tan(hFov / 2);
+      const heightNeed = ((isPortraitPhone ? 55.0 : 51.5) / 2) / Math.tan(vFov / 2);
       dist = Math.max(widthNeed, heightNeed) * 1.02;
       pitch = 0.98;
-      lookZ = isPortraitPhone ? 1.8 : -1.0;
+      lookZ = isPortraitPhone ? 1.5 : -1.0;
     } else {
-      // FULL-SCREEN DYNAMIC ARCADE POV: zoomed-in, bold, fills the viewport cleanly!
       if (isPortraitPhone) {
-        // Fill the entire phone screen width tightly (minimal wasted side space!)
-        const widthNeed = (31.8 / 2) / Math.tan(hFov / 2);
-        const heightNeed = (50.0 / 2) / Math.tan(vFov / 2);
+        // Fill full phone width edge-to-edge cleanly above bottom flipper dock!
+        const widthNeed = (28.6 / 2) / Math.tan(hFov / 2);
+        const heightNeed = (45.0 / 2) / Math.tan(vFov / 2);
         dist = Math.max(widthNeed, heightNeed) * 0.96;
         pitch = 0.94;
-        lookZ = 2.6;
+        lookZ = 2.0;
       } else {
-        // Desktop / Tablet: bold close-up 3/4 pinball view filling full viewport height!
-        const widthNeed = (29.5 / 2) / Math.tan(hFov / 2);
-        const heightNeed = (40.5 / 2) / Math.tan(vFov / 2);
-        dist = Math.max(widthNeed * 0.92, heightNeed) * (isShortLandscape ? 1.05 : 0.94);
-        pitch = isShortLandscape ? 0.98 : 0.86;
-        lookZ = 1.4;
+        // Desktop full-height arcade POV!
+        const widthNeed = (27.0 / 2) / Math.tan(hFov / 2);
+        const heightNeed = (37.5 / 2) / Math.tan(vFov / 2);
+        dist = Math.max(widthNeed * 0.90, heightNeed) * (isShortLandscape ? 1.05 : 0.94);
+        pitch = isShortLandscape ? 0.98 : 0.87;
+        lookZ = 1.0;
       }
     }
 
@@ -389,6 +383,8 @@ function initApp() {
       physics.nudge(e.code === 'ShiftLeft' ? 1 : e.code === 'ShiftRight' ? -1 : 0);
     } else if (e.code === 'KeyC') {
       toggleCameraMode();
+    } else if (e.code === 'KeyM') {
+      toggleMute();
     } else if (e.code === 'KeyR') {
       physics.resetGame();
     }
@@ -467,6 +463,14 @@ function initApp() {
   launchBtn.addEventListener('pointerleave', endLaunch);
   launchBtn.addEventListener('pointercancel', endLaunch);
 
+  function toggleMute() {
+    SFX.unlock();
+    SFX.setMuted(!SFX.muted);
+    sfxBtn.textContent = SFX.muted ? 'SFX: OFF' : 'SFX: ON';
+    sfxBtn.style.background = SFX.muted ? '#E2DDD0' : '#FFFDF5';
+  }
+  sfxBtn?.addEventListener('click', (e) => { e.stopPropagation(); toggleMute(); });
+
   function toggleCameraMode() {
     cameraMode = cameraMode === 'dynamic' ? 'full' : 'dynamic';
     camBtn.textContent = cameraMode === 'dynamic' ? 'CAM: DYN' : 'CAM: FULL';
@@ -481,6 +485,7 @@ function initApp() {
     physics,
     particles,
     tableView,
+    SFX,
     launch(power = 0.85) {
       physics.plungerCharging = true;
       physics.plungerCharge = power;
@@ -488,12 +493,12 @@ function initApp() {
     },
     triggerMultiball() { physics.triggerMultiball(); },
     showcaseParticles() {
-      particles.emitBumperBurst(-4.6, -12.6, PALETTE.cyan, 1.2);
-      particles.emitBumperBurst(4.6, -12.6, PALETTE.magenta, 1.2);
-      particles.emitElectricBurst(0.0, 1.8, 0.7, 0.7, PALETTE.yellow, 1.3);
-      particles.emitSaucerEject(-8.4, -15.5, 0.8, 0.6);
-      particles.emitTargetShatter(10.4, 3.7, -1, 0, PALETTE.cyan, true);
-      particles.emitSpinnerTick(-9.6, -7.2, -1);
+      particles.emitBumperBurst(-3.1, -13.6, PALETTE.crimson, 1.2);
+      particles.emitBumperBurst(3.1, -13.6, PALETTE.crimson, 1.2);
+      particles.emitTargetShatter(0.0, -8.2, 0, 1, PALETTE.yellow, false);
+      particles.emitElectricBurst(-5.6, 11.2, 0.8, -0.5, PALETTE.magenta, 1.15);
+      particles.emitBumperBurst(5.55, -6.8, PALETTE.cyan, 1.1);
+      particles.spawnVortex({ x: 5.55, y: 0.6, z: -6.8, vy: 8.0, startScale: 0.6, endScale: 3.2, life: 0.45, color: PALETTE.cyan });
     },
     getState() {
       return {
@@ -505,6 +510,7 @@ function initApp() {
         gameOver: physics.gameOver,
         bumpersHit: physics.bumpersHit,
         rampsCleared: physics.rampsCleared,
+        sfxBuffersLoaded: SFX.buffers.size,
         activeParticles:
           particles.bubbles.filter((p) => p.active).length +
           particles.rings.filter((p) => p.active).length +
@@ -513,7 +519,7 @@ function initApp() {
           particles.splats.filter((p) => p.active).length +
           particles.chevrons.filter((p) => p.active).length +
           particles.vortices.filter((p) => p.active).length,
-        balls: physics.balls.map((b) => ({ x: b.x, y: b.y, z: b.z, onRamp: b.onRamp, inSaucer: b.inSaucer })),
+        balls: physics.balls.map((b) => ({ x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, rampIndex: b.rampIndex })),
       };
     },
   };
@@ -569,7 +575,6 @@ function initApp() {
       flashVeil.style.opacity = '0';
     }
 
-    // Smooth Full-Screen Dynamic Ball Follow!
     let followX = 0;
     let followZ = 0;
     if (cameraMode === 'dynamic' && physics.balls.length > 0) {
@@ -579,15 +584,15 @@ function initApp() {
       avgX /= physics.balls.length;
       avgZ /= physics.balls.length;
       const isPortrait = window.innerWidth / Math.max(window.innerHeight, 1) < 0.78;
-      followX = THREE.MathUtils.clamp(avgX * (isPortrait ? 0.12 : 0.16), -2.2, 2.2);
-      followZ = THREE.MathUtils.clamp((avgZ - 1.0) * (isPortrait ? 0.26 : 0.42), -10.5, 6.5);
+      followX = THREE.MathUtils.clamp(avgX * (isPortrait ? 0.10 : 0.14), -2.0, 2.0);
+      followZ = THREE.MathUtils.clamp((avgZ - 0.5) * (isPortrait ? 0.22 : 0.36), -8.5, 5.2);
     }
 
     const desiredLookX = baseCamLook.x + followX * 0.45;
-    const desiredLookZ = baseCamLook.z + followZ * 0.85;
+    const desiredLookZ = baseCamLook.z + followZ * 0.82;
     const desiredPosX = baseCamPos.x + followX * 0.55;
     const desiredPosY = baseCamPos.y - zoomPunch * 0.9;
-    const desiredPosZ = baseCamPos.z + followZ * 0.85 - zoomPunch * 0.65;
+    const desiredPosZ = baseCamPos.z + followZ * 0.82 - zoomPunch * 0.65;
 
     const damp = 1 - Math.exp(-6.5 * rawDt);
     curLook.x += (desiredLookX - curLook.x) * damp;

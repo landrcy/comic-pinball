@@ -8,7 +8,13 @@ import {
 import { BALL_R, TABLE } from './physics.js';
 
 /**
- * Expanded Multi-Part 100% Pure-Geometric Pop-Art CMYK Comic Pinball Table Renderer.
+ * Cohesive, Uncluttered Classic Arcade Williams Fan-Layout Table in Pure-Geometric Pop-Art CMYK Comic Style.
+ * Visual Hierarchy:
+ *  - Calm architectural walls/guides/cabinet (Comic Paper + Deep Slate/Steel + Black Ink)
+ *  - 3 Matching Jet Bumpers (Crimson caps + White skirts + Yellow rings)
+ *  - 2 Matching Twin Wireform Ramps (Cyan rails + Yellow entry arches)
+ *  - Matching Target Banks (Center 3-Drop Bank + Twin Side 3-Standup Banks in bold Yellow)
+ *  - Twin Matching Lower Slingshots (Magenta) & Dual Flippers (Crimson)
  */
 export class PinballTableView {
   constructor(scene, physics) {
@@ -25,22 +31,18 @@ export class PinballTableView {
     this.standupViews = [];
     this.rolloverViews = [];
     this.flipperViews = [];
-    this.rampTrackMeshes = [];
+    this.rampGroups = [];
 
     this._buildBackdrop();
     this._buildPlayfieldAndCabinet();
     this._buildWallsAndPosts();
     this._buildBumpers();
-    this._buildWhirlBumper();
-    this._buildSaucer();
-    this._buildSpinner();
     this._buildSlingshots();
     this._buildDropTargets();
     this._buildStandupTargets();
     this._buildRollovers();
-    this._buildElevatedRamp();
+    this._buildTwinRamps();
     this._buildFlippers();
-    this._buildKickback();
     this._buildPlunger();
     this._buildBallSaveIndicator();
 
@@ -65,7 +67,7 @@ export class PinballTableView {
       bctx.moveTo(0, 0);
       bctx.arc(0, 0, 740, a0, a1);
       bctx.closePath();
-      bctx.fillStyle = i % 2 === 0 ? 'rgba(0, 212, 255, 0.085)' : 'rgba(255, 0, 110, 0.055)';
+      bctx.fillStyle = i % 2 === 0 ? 'rgba(0, 212, 255, 0.08)' : 'rgba(255, 0, 110, 0.045)';
       bctx.fill();
     }
     bctx.restore();
@@ -76,8 +78,8 @@ export class PinballTableView {
       for (let x = 0; x < 1024; x += step) {
         const d = Math.hypot(x + shift - 512, y - 512) / 512;
         if (d > 0.25) {
-          const r = Math.min(5.2, (d - 0.25) * 6.5);
-          bctx.fillStyle = (x + y) % 44 === 0 ? 'rgba(255, 230, 0, 0.14)' : 'rgba(0, 212, 255, 0.16)';
+          const r = Math.min(5.0, (d - 0.25) * 6.2);
+          bctx.fillStyle = (x + y) % 44 === 0 ? 'rgba(255, 230, 0, 0.12)' : 'rgba(0, 212, 255, 0.14)';
           bctx.beginPath();
           bctx.arc(x + shift, y, r, 0, Math.PI * 2);
           bctx.fill();
@@ -87,95 +89,111 @@ export class PinballTableView {
 
     const bgTex = new THREE.CanvasTexture(bgCanvas);
     bgTex.colorSpace = THREE.SRGBColorSpace;
-    const bgGeo = new THREE.PlaneGeometry(180, 180);
+    const bgGeo = new THREE.PlaneGeometry(170, 170);
     bgGeo.rotateX(-Math.PI / 2);
     const bg = new THREE.Mesh(bgGeo, new THREE.MeshBasicMaterial({ map: bgTex }));
-    bg.position.set(1.1, -3.5, -1.5);
+    bg.position.set(1.0, -3.5, -1.5);
     this.scene.add(bg);
   }
 
   _buildPlayfieldAndCabinet() {
-    // Playfield Surface Slab: X in [-13.5, +15.5] (w=29.0, cx=+1.0), Z in [-28.5, +25.5] (d=54.0, cz=-1.5)
+    // Playfield slab: X in [-12.0, +14.0] (w=26.0, cx=+1.0), Z in [-25.5, +22.5] (len=48.0, cz=-1.5)
     const pfTex = createPlayfieldTexture();
-    const pfGeo = new THREE.BoxGeometry(29.0, 0.85, 54.0);
+    const pfGeo = new THREE.BoxGeometry(26.0, 0.85, 48.0);
     const pfMat = createComicMaterial({
       color: 0xffffff,
       map: pfTex,
       halftoneScale: 5.5,
-      halftoneStrength: 0.14,
+      halftoneStrength: 0.12,
       rimStrength: 0.0,
-      specularStrength: 0.06,
+      specularStrength: 0.05,
     });
     const playfield = new THREE.Mesh(pfGeo, pfMat);
     playfield.position.set(1.0, -0.425, -1.5);
     this.root.add(playfield);
 
-    // Bold Pop-Art Comic Outer Cabinet Frame
+    // Classic Arcade Cabinet Frame (cohesive deep slate + crisp comic steel rails + yellow corner caps)
     const cabDepth = 2.6;
     const frameParts = [
-      { x: -13.65, y: 0.1, z: -1.5, w: 1.5, h: cabDepth, d: 55.2, col: PALETTE.cyan },
-      { x: 15.65, y: 0.1, z: -1.5, w: 1.5, h: cabDepth, d: 55.2, col: PALETTE.magenta },
-      { x: 1.0, y: 0.2, z: -28.65, w: 30.8, h: cabDepth + 0.3, d: 1.6, col: PALETTE.yellow },
-      { x: 1.0, y: -0.05, z: 25.5, w: 30.8, h: cabDepth - 0.3, d: 1.4, col: PALETTE.crimson },
+      { x: -12.15, y: 0.15, z: -1.5, w: 1.4, h: cabDepth, d: 49.2, col: PALETTE.slate },
+      { x: 14.15, y: 0.15, z: -1.5, w: 1.4, h: cabDepth, d: 49.2, col: PALETTE.slate },
+      { x: 1.0, y: 0.25, z: -25.65, w: 27.7, h: cabDepth + 0.3, d: 1.5, col: PALETTE.crimson },
+      { x: 1.0, y: 0.0, z: 22.5, w: 27.7, h: cabDepth - 0.3, d: 1.4, col: PALETTE.slate },
     ];
     for (const fp of frameParts) {
       const m = createComicMesh(
         new THREE.BoxGeometry(fp.w, fp.h, fp.d),
-        { color: fp.col, halftoneScale: 5.8, halftoneStrength: 0.55 },
-        { thickness: 0.11, boilAmp: 0.042 }
+        { color: fp.col, halftoneScale: 5.8, halftoneStrength: 0.52 },
+        { thickness: 0.11, boilAmp: 0.04 }
       );
       m.position.set(fp.x, fp.y, fp.z);
       this.root.add(m);
     }
 
+    // Crisp matching Cyan/Yellow top/bottom cabinet trim rails
+    const leftTrim = createComicMesh(
+      new THREE.BoxGeometry(0.45, 0.35, 48.0),
+      { color: PALETTE.cyan, halftoneScale: 5.5, halftoneStrength: 0.35 },
+      { thickness: 0.06, boilAmp: 0.03 }
+    );
+    leftTrim.position.set(-12.15, 1.55, -1.5);
+    const rightTrim = createComicMesh(
+      new THREE.BoxGeometry(0.45, 0.35, 48.0),
+      { color: PALETTE.cyan, halftoneScale: 5.5, halftoneStrength: 0.35 },
+      { thickness: 0.06, boilAmp: 0.03 }
+    );
+    rightTrim.position.set(14.15, 1.55, -1.5);
+    this.root.add(leftTrim, rightTrim);
+
     // Corner blocks
     const corners = [
-      [-13.65, -28.65, PALETTE.crimson],
-      [15.65, -28.65, PALETTE.cyan],
-      [-13.65, 25.5, PALETTE.yellow],
-      [15.65, 25.5, PALETTE.paper],
+      [-12.15, -25.65, PALETTE.yellow],
+      [14.15, -25.65, PALETTE.yellow],
+      [-12.15, 22.5, PALETTE.crimson],
+      [14.15, 22.5, PALETTE.crimson],
     ];
     for (const [cx, cz, col] of corners) {
       const cap = createComicMesh(
-        new THREE.BoxGeometry(2.1, 3.2, 2.1),
-        { color: col, halftoneScale: 5.2, halftoneStrength: 0.5 },
-        { thickness: 0.12, boilAmp: 0.045 }
+        new THREE.BoxGeometry(1.95, 3.1, 1.95),
+        { color: col, halftoneScale: 5.2, halftoneStrength: 0.48 },
+        { thickness: 0.11, boilAmp: 0.04 }
       );
       cap.position.set(cx, 0.25, cz);
       this.root.add(cap);
     }
 
-    // Lower Angled Drain Aprons
-    const addApronWedge = (x1, z1, x2, z2, outerX, col) => {
+    // Classic Arcade Lower Apron Wedges
+    const addApronWedge = (x1, z1, x2, z2, outerX) => {
       const shape = new THREE.Shape();
       shape.moveTo(x1, -z1);
       shape.lineTo(x2, -z2);
       shape.lineTo(outerX, -z2);
       shape.lineTo(outerX, -z1);
       shape.closePath();
-      const geo = new THREE.ExtrudeGeometry(shape, { depth: 1.2, bevelEnabled: false });
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 1.15, bevelEnabled: false });
       geo.rotateX(-Math.PI / 2);
       const m = createComicMesh(
         geo,
-        { color: col, halftoneScale: 5.4, halftoneStrength: 0.52 },
-        { thickness: 0.09, boilAmp: 0.036 }
+        { color: PALETTE.slate, halftoneScale: 5.4, halftoneStrength: 0.45 },
+        { thickness: 0.09, boilAmp: 0.035 }
       );
       m.position.y = 0.02;
       this.root.add(m);
     };
-    addApronWedge(-12.5, 19.6, -2.95, 24.4, -12.9, PALETTE.ink);
-    addApronWedge(12.5, 19.6, 2.95, 24.4, 12.5, PALETTE.ink);
+    addApronWedge(-11.0, 17.0, -2.7, 21.4, -11.4, PALETTE.slate);
+    addApronWedge(11.0, 17.0, 2.7, 21.4, 11.0, PALETTE.slate);
   }
 
   _buildWallsAndPosts() {
-    const addBar = (x1, z1, x2, z2, h = 1.3, thick = 0.36, color = PALETTE.paper) => {
+    // Cohesive architectural steel-white comic guide rails so hero targets pop!
+    const addBar = (x1, z1, x2, z2, h = 1.25, thick = 0.34, color = PALETTE.metal) => {
       const dx = x2 - x1;
       const dz = z2 - z1;
       const len = Math.hypot(dx, dz);
       const m = createComicMesh(
         new THREE.BoxGeometry(len + thick * 0.4, h, thick),
-        { color, halftoneScale: 5.5, halftoneStrength: 0.48 },
-        { thickness: 0.08, boilAmp: 0.032 }
+        { color, halftoneScale: 5.5, halftoneStrength: 0.45 },
+        { thickness: 0.08, boilAmp: 0.03 }
       );
       m.position.set((x1 + x2) * 0.5, h * 0.5, (z1 + z2) * 0.5);
       m.rotation.y = -Math.atan2(dz, dx);
@@ -183,7 +201,7 @@ export class PinballTableView {
       return m;
     };
 
-    // 1. Top Arch (26 faceted comic segments)
+    // 1. Classic Top Arch (clean cohesive steel-white + crimson accent rhythm)
     const segs = 26;
     let prevX = TABLE.topArchCx + TABLE.topArchRx;
     let prevZ = TABLE.topArchZ;
@@ -191,219 +209,102 @@ export class PinballTableView {
       const t = (i / segs) * Math.PI;
       const nx = TABLE.topArchCx + TABLE.topArchRx * Math.cos(t);
       const nz = TABLE.topArchZ - TABLE.topArchRz * Math.sin(t);
-      const col = i % 3 === 0 ? PALETTE.yellow : (i % 3 === 1 ? PALETTE.cyan : PALETTE.magenta);
-      addBar(prevX, prevZ, nx, nz, 1.55, 0.48, col);
+      addBar(prevX, prevZ, nx, nz, 1.5, 0.44, i % 2 === 0 ? PALETTE.metal : PALETTE.paper);
       prevX = nx; prevZ = nz;
     }
 
-    // 2. Shooter Lane Divider & Outer Liners
-    addBar(12.7, -15.0, 12.7, 23.8, 1.4, 0.38, PALETTE.yellow);
-    addBar(TABLE.leftWallX - 0.16, -15.0, TABLE.leftWallX - 0.16, 19.6, 1.45, 0.38, PALETTE.paper);
-    addBar(TABLE.shooterRightX + 0.16, -15.0, TABLE.shooterRightX + 0.16, 23.8, 1.45, 0.38, PALETTE.paper);
+    // 2. Shooter Divider & Inner Playfield Liners
+    addBar(11.2, -14.0, 11.2, 21.2, 1.35, 0.36, PALETTE.metal);
+    addBar(TABLE.leftWallX - 0.16, -14.0, TABLE.leftWallX - 0.16, 17.0, 1.4, 0.36, PALETTE.metal);
+    addBar(TABLE.shooterRightX + 0.16, -14.0, TABLE.shooterRightX + 0.16, 21.2, 1.4, 0.36, PALETTE.metal);
 
-    // One-way shooter gate laser prism
+    // One-Way Shooter Gate
     const gate = createComicMesh(
-      new THREE.BoxGeometry(0.16, 0.7, 6.2),
-      { color: PALETTE.cyan, halftoneScale: 5.0, halftoneStrength: 0.35, emissiveBoost: 0.18 },
-      { thickness: 0.055, boilAmp: 0.032 }
+      new THREE.BoxGeometry(0.16, 0.65, 5.8),
+      { color: PALETTE.cyan, halftoneScale: 5.0, halftoneStrength: 0.35, emissiveBoost: 0.15 },
+      { thickness: 0.05, boilAmp: 0.03 }
     );
-    gate.position.set(12.5, 0.55, -18.4);
+    gate.position.set(11.0, 0.55, -17.1);
     this.root.add(gate);
 
-    // 3. Upper Rollover Dividers (5 fins)
-    for (const dx of [-5.6, -2.8, 0.0, 2.8, 5.6]) {
-      addBar(dx, -23.5, dx, -20.5, 1.15, 0.38, PALETTE.paper);
+    // 3. Upper 3 Rollover Lane Dividers (4 matching clean white fins)
+    for (const dx of [-4.2, -1.4, 1.4, 4.2]) {
+      addBar(dx, -22.2, dx, -19.4, 1.1, 0.34, PALETTE.paper);
     }
 
-    // 4. Inlane / Outlane Guide Rails
-    addBar(-10.2, 9.6, -10.2, 15.8, 1.0, 0.30, PALETTE.cyan);
-    addBar(-10.2, 15.8, -5.15, 19.2, 1.0, 0.30, PALETTE.cyan);
-    addBar(10.2, 9.6, 10.2, 15.8, 1.0, 0.30, PALETTE.magenta);
-    addBar(10.2, 15.8, 5.15, 19.2, 1.0, 0.30, PALETTE.magenta);
+    // 4. Upper Fan Lane Separator Fins (clean matching metallic guides)
+    addBar(-3.65, -6.8, -4.4, -10.2, 1.15, 0.34, PALETTE.slate);
+    addBar(3.65, -6.8, 4.4, -10.2, 1.15, 0.34, PALETTE.slate);
+    addBar(-7.45, -6.8, -7.8, -11.4, 1.15, 0.34, PALETTE.slate);
+    addBar(7.45, -6.8, 7.8, -11.4, 1.15, 0.34, PALETTE.slate);
 
-    // 5. Target Backing Walls + Upper-Right Flipper Feed Guide
-    addBar(-11.7, -0.8, -10.6, 8.2, 1.2, 0.32, PALETTE.slate);
-    addBar(11.55, 0.2, 10.8, 7.4, 1.2, 0.32, PALETTE.slate);
-    addBar(12.5, -5.2, 10.65, -2.4, 1.1, 0.32, PALETTE.yellow);
+    // 5. Classic Symmetrical Italian Bottom Inlane / Outlane Rails
+    addBar(-9.1, 8.6, -9.1, 13.6, 0.95, 0.28, PALETTE.metal);
+    addBar(-9.1, 13.6, -4.55, 16.8, 0.95, 0.28, PALETTE.metal);
+    addBar(9.1, 8.6, 9.1, 13.6, 0.95, 0.28, PALETTE.metal);
+    addBar(9.1, 13.6, 4.55, 16.8, 0.95, 0.28, PALETTE.metal);
 
-    // 6. Side Deflector Wedges
-    addBar(-12.5, -13.8, -11.4, -11.4, 1.15, 0.32, PALETTE.crimson);
-    addBar(-11.4, -11.4, -12.5, -9.6, 1.15, 0.32, PALETTE.crimson);
-    addBar(12.5, -13.8, 11.4, -11.4, 1.15, 0.32, PALETTE.crimson);
-    addBar(11.4, -11.4, 12.5, -9.6, 1.15, 0.32, PALETTE.crimson);
-
-    // 7. Geometric Rubber Posts
+    // 6. Matching Classic Rubber Posts (consistent white rubber body + crimson nut cap!)
     for (const p of this.physics.posts) {
       const post = createComicMesh(
-        new THREE.CylinderGeometry(p.r, p.r * 1.12, 1.25, 8),
-        { color: PALETTE.yellow, halftoneScale: 5.0, halftoneStrength: 0.45 },
-        { thickness: 0.065, boilAmp: 0.028 }
+        new THREE.CylinderGeometry(p.r, p.r * 1.12, 1.18, 8),
+        { color: PALETTE.paper, halftoneScale: 5.0, halftoneStrength: 0.42 },
+        { thickness: 0.065, boilAmp: 0.026 }
       );
-      post.position.set(p.x, 0.625, p.z);
+      post.position.set(p.x, 0.59, p.z);
       this.root.add(post);
 
       const cap = createComicMesh(
-        new THREE.CylinderGeometry(p.r * 0.65, p.r * 0.65, 0.22, 8),
+        new THREE.CylinderGeometry(p.r * 0.62, p.r * 0.62, 0.22, 8),
         { color: PALETTE.crimson, halftoneScale: 5.0, halftoneStrength: 0.4 },
-        { thickness: 0.045, boilAmp: 0.02 }
+        { thickness: 0.04, boilAmp: 0.02 }
       );
-      cap.position.set(p.x, 1.32, p.z);
+      cap.position.set(p.x, 1.26, p.z);
       this.root.add(cap);
     }
   }
 
   _buildBumpers() {
+    // Cohesive Matching Family: All 3 Classic Arcade Jet Bumpers share identical silhouette & palette!
     for (const bm of this.physics.bumpers) {
       const group = new THREE.Group();
       group.position.set(bm.x, 0, bm.z);
       this.root.add(group);
 
       const baseRing = createComicMesh(
-        new THREE.CylinderGeometry(bm.r * 1.15, bm.r * 1.24, 0.22, 12),
-        { color: PALETTE.ink, halftoneScale: 5.5, halftoneStrength: 0.2 },
-        { thickness: 0.065, boilAmp: 0.038 }
+        new THREE.CylinderGeometry(bm.r * 1.12, bm.r * 1.22, 0.22, 12),
+        { color: PALETTE.yellow, halftoneScale: 5.0, halftoneStrength: 0.35 },
+        { thickness: 0.065, boilAmp: 0.036 }
       );
       baseRing.position.y = 0.11;
       group.add(baseRing);
 
       const body = createComicMesh(
-        new THREE.CylinderGeometry(bm.r * 0.94, bm.r * 1.0, 1.08, 12),
-        { color: PALETTE.paper, halftoneScale: 5.2, halftoneStrength: 0.55 },
+        new THREE.CylinderGeometry(bm.r * 0.92, bm.r * 0.98, 1.04, 12),
+        { color: PALETTE.paper, halftoneScale: 5.2, halftoneStrength: 0.52 },
         { thickness: 0.09, boilAmp: 0.04 }
       );
       body.position.y = 0.64;
       group.add(body);
 
       const cap = createComicMesh(
-        new THREE.CylinderGeometry(bm.r * 1.08, bm.r * 0.98, 0.46, 8),
-        { color: bm.color, halftoneScale: 4.8, halftoneStrength: 0.6, specularStrength: 0.65 },
+        new THREE.CylinderGeometry(bm.r * 1.08, bm.r * 0.98, 0.46, 10),
+        { color: PALETTE.crimson, halftoneScale: 4.8, halftoneStrength: 0.58, specularStrength: 0.68 },
         { thickness: 0.10, boilAmp: 0.048 }
       );
-      cap.position.y = 1.30;
+      cap.position.y = 1.28;
       group.add(cap);
 
-      const topperGeos = [
-        new THREE.OctahedronGeometry(0.58, 0),
-        new THREE.TetrahedronGeometry(0.70, 0),
-        new THREE.BoxGeometry(0.76, 0.76, 0.76),
-        new THREE.IcosahedronGeometry(0.55, 0),
-      ];
       const topper = createComicMesh(
-        topperGeos[bm.id % topperGeos.length],
-        { color: bm.id === 2 ? PALETTE.crimson : PALETTE.yellow, halftoneScale: 5.0, halftoneStrength: 0.48 },
-        { thickness: 0.075, boilAmp: 0.042 }
+        new THREE.OctahedronGeometry(0.50, 0),
+        { color: PALETTE.yellow, halftoneScale: 5.0, halftoneStrength: 0.45 },
+        { thickness: 0.07, boilAmp: 0.04 }
       );
-      topper.position.y = 2.15;
+      topper.position.y = 2.02;
       group.add(topper);
 
       this.bumperViews.push({ data: bm, group, body, cap, topper });
     }
-  }
-
-  _buildWhirlBumper() {
-    // Rotating Center Kinetic Diamond-Prism Bumper!
-    const wb = this.physics.whirlBumper;
-    this.whirlGroup = new THREE.Group();
-    this.whirlGroup.position.set(wb.x, 0, wb.z);
-    this.root.add(this.whirlGroup);
-
-    const base = createComicMesh(
-      new THREE.CylinderGeometry(wb.r * 1.05, wb.r * 1.15, 0.25, 8),
-      { color: PALETTE.ink },
-      { thickness: 0.06, boilAmp: 0.03 }
-    );
-    base.position.y = 0.125;
-    this.whirlGroup.add(base);
-
-    // Rotating beveled geometric square/star kinetic prism
-    this.whirlRotor = new THREE.Group();
-    this.whirlRotor.position.y = 0.82;
-    this.whirlGroup.add(this.whirlRotor);
-
-    this.whirlCore = createComicMesh(
-      new THREE.BoxGeometry(wb.r * 1.38, 0.92, wb.r * 1.38),
-      { color: PALETTE.yellow, halftoneScale: 4.8, halftoneStrength: 0.58 },
-      { thickness: 0.095, boilAmp: 0.048 }
-    );
-    this.whirlRotor.add(this.whirlCore);
-
-    this.whirlCross = createComicMesh(
-      new THREE.BoxGeometry(wb.r * 1.38, 0.72, wb.r * 1.38),
-      { color: PALETTE.cyan, halftoneScale: 4.8, halftoneStrength: 0.55 },
-      { thickness: 0.085, boilAmp: 0.044 }
-    );
-    this.whirlCross.rotation.y = Math.PI / 4;
-    this.whirlCross.position.y = 0.22;
-    this.whirlRotor.add(this.whirlCross);
-
-    this.whirlGem = createComicMesh(
-      new THREE.OctahedronGeometry(0.62, 0),
-      { color: PALETTE.magenta, halftoneScale: 5.0, halftoneStrength: 0.5 },
-      { thickness: 0.075, boilAmp: 0.04 }
-    );
-    this.whirlGem.position.y = 1.05;
-    this.whirlRotor.add(this.whirlGem);
-  }
-
-  _buildSaucer() {
-    // Upper-Left Hexagonal Captive Kickback Saucer!
-    const sc = this.physics.saucer;
-    this.saucerGroup = new THREE.Group();
-    this.saucerGroup.position.set(sc.x, 0, sc.z);
-    this.root.add(this.saucerGroup);
-
-    this.saucerRim = createComicMesh(
-      new THREE.TorusGeometry(sc.r * 0.96, 0.26, 6, 6),
-      { color: PALETTE.cyan, halftoneScale: 4.8, halftoneStrength: 0.5, emissiveBoost: 0.12 },
-      { thickness: 0.085, boilAmp: 0.045 }
-    );
-    this.saucerRim.rotation.x = Math.PI / 2;
-    this.saucerRim.position.y = 0.24;
-    this.saucerGroup.add(this.saucerRim);
-
-    const pit = new THREE.Mesh(
-      new THREE.CircleGeometry(sc.r * 0.85, 6),
-      new THREE.MeshBasicMaterial({ color: PALETTE.ink })
-    );
-    pit.rotation.x = -Math.PI / 2;
-    pit.position.y = 0.04;
-    this.saucerGroup.add(pit);
-  }
-
-  _buildSpinner() {
-    // Left Orbit Kinetic Geometric Spinner Gate!
-    const sp = this.physics.spinner;
-    const g = new THREE.Group();
-    g.position.set(sp.x, 0, sp.z);
-    this.root.add(g);
-
-    // Gate arch legs
-    const legGeo = new THREE.BoxGeometry(0.24, 1.9, 0.24);
-    const l1 = createComicMesh(legGeo, { color: PALETTE.ink }, { thickness: 0.05, boilAmp: 0.025 });
-    l1.position.set(-sp.halfW - 0.12, 0.95, 0);
-    const l2 = createComicMesh(legGeo, { color: PALETTE.ink }, { thickness: 0.05, boilAmp: 0.025 });
-    l2.position.set(sp.halfW + 0.12, 0.95, 0);
-    const axle = createComicMesh(
-      new THREE.CylinderGeometry(0.10, 0.10, sp.halfW * 2 + 0.4, 6),
-      { color: PALETTE.yellow },
-      { thickness: 0.04, boilAmp: 0.02 }
-    );
-    axle.rotation.z = Math.PI / 2;
-    axle.position.y = 1.68;
-    g.add(l1, l2, axle);
-
-    // Spinning Geometric Blade (rotates around local X axle!)
-    this.spinnerPivot = new THREE.Group();
-    this.spinnerPivot.position.y = 1.68;
-    g.add(this.spinnerPivot);
-
-    this.spinnerBlade = createComicMesh(
-      new THREE.BoxGeometry(sp.halfW * 1.78, 1.15, 0.16),
-      { color: PALETTE.magenta, halftoneScale: 4.8, halftoneStrength: 0.5 },
-      { thickness: 0.065, boilAmp: 0.035 }
-    );
-    this.spinnerBlade.position.y = -0.62;
-    this.spinnerPivot.add(this.spinnerBlade);
   }
 
   _buildSlingshots() {
@@ -414,13 +315,13 @@ export class PinballTableView {
       shape.lineTo(sl.c.x, -sl.c.z);
       shape.closePath();
 
-      const geo = new THREE.ExtrudeGeometry(shape, { depth: 1.1, bevelEnabled: false });
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 1.05, bevelEnabled: false });
       geo.rotateX(-Math.PI / 2);
 
       const mesh = createComicMesh(
         geo,
-        { color: sl.color, halftoneScale: 5.2, halftoneStrength: 0.58, specularStrength: 0.5 },
-        { thickness: 0.09, boilAmp: 0.038 }
+        { color: PALETTE.magenta, halftoneScale: 5.2, halftoneStrength: 0.55, specularStrength: 0.5 },
+        { thickness: 0.09, boilAmp: 0.036 }
       );
       mesh.position.y = 0.05;
       this.root.add(mesh);
@@ -429,11 +330,11 @@ export class PinballTableView {
       const dz = sl.c.z - sl.a.z;
       const len = Math.hypot(dx, dz);
       const kickerBar = createComicMesh(
-        new THREE.BoxGeometry(len * 0.86, 0.44, 0.26),
+        new THREE.BoxGeometry(len * 0.86, 0.42, 0.24),
         { color: PALETTE.yellow, halftoneScale: 5.0, halftoneStrength: 0.4, emissiveBoost: 0.1 },
-        { thickness: 0.065, boilAmp: 0.036 }
+        { thickness: 0.06, boilAmp: 0.034 }
       );
-      kickerBar.position.set((sl.a.x + sl.c.x) * 0.5, 0.68, (sl.a.z + sl.c.z) * 0.5);
+      kickerBar.position.set((sl.a.x + sl.c.x) * 0.5, 0.65, (sl.a.z + sl.c.z) * 0.5);
       kickerBar.rotation.y = -Math.atan2(dz, dx);
       this.root.add(kickerBar);
 
@@ -442,10 +343,11 @@ export class PinballTableView {
   }
 
   _buildDropTargets() {
+    // Center 3-Drop-Target Bank (matching bold Yellow arcade drop prisms!)
     for (const d of this.physics.dropTargets) {
       const mesh = createComicMesh(
-        new THREE.BoxGeometry(0.48, 1.32, d.halfLen * 1.92),
-        { color: d.color, halftoneScale: 5.0, halftoneStrength: 0.55 },
+        new THREE.BoxGeometry(0.46, 1.32, d.halfLen * 1.9),
+        { color: PALETTE.yellow, halftoneScale: 5.0, halftoneStrength: 0.52 },
         { thickness: 0.08, boilAmp: 0.036 }
       );
       mesh.position.set(d.x, 0.68, d.z);
@@ -453,12 +355,11 @@ export class PinballTableView {
       this.root.add(mesh);
 
       const ind = createComicMesh(
-        new THREE.ConeGeometry(0.48, 0.14, 3),
-        { color: d.color, halftoneScale: 5.0, halftoneStrength: 0.35 },
-        { thickness: 0.045, boilAmp: 0.025 }
+        new THREE.BoxGeometry(1.15, 0.10, 0.42),
+        { color: PALETTE.crimson, halftoneScale: 5.0, halftoneStrength: 0.35 },
+        { thickness: 0.04, boilAmp: 0.02 }
       );
-      ind.position.set(d.x + 1.25, 0.08, d.z + 0.18);
-      ind.rotation.y = -Math.PI / 2 + d.angle;
+      ind.position.set(d.x, 0.06, d.z + 1.05);
       this.root.add(ind);
 
       this.dropTargetViews.push({ data: d, mesh, ind });
@@ -466,34 +367,33 @@ export class PinballTableView {
   }
 
   _buildStandupTargets() {
-    // Right 3-Target Standup Geometric Gem Bank!
+    // Twin Side 3-Standup Target Banks (matching Yellow arcade standup prisms!)
     for (const st of this.physics.standupTargets) {
       const mesh = createComicMesh(
-        new THREE.BoxGeometry(0.52, 1.38, st.halfLen * 1.85),
-        { color: st.color, halftoneScale: 4.8, halftoneStrength: 0.52 },
-        { thickness: 0.08, boilAmp: 0.038 }
+        new THREE.BoxGeometry(0.48, 1.25, st.halfLen * 1.85),
+        { color: PALETTE.yellow, halftoneScale: 5.0, halftoneStrength: 0.5 },
+        { thickness: 0.075, boilAmp: 0.034 }
       );
-      mesh.position.set(st.x, 0.70, st.z);
+      mesh.position.set(st.x, 0.64, st.z);
       mesh.rotation.y = st.angle;
       this.root.add(mesh);
 
-      // Floating geometric gem crystal above each standup target
-      const gem = createComicMesh(
-        new THREE.OctahedronGeometry(0.42, 0),
-        { color: st.color, halftoneScale: 5.0, halftoneStrength: 0.4 },
-        { thickness: 0.06, boilAmp: 0.035 }
+      const ind = createComicMesh(
+        new THREE.CylinderGeometry(0.32, 0.36, 0.10, 6),
+        { color: PALETTE.cyan, halftoneScale: 5.0, halftoneStrength: 0.35 },
+        { thickness: 0.04, boilAmp: 0.02 }
       );
-      gem.position.set(st.x, 1.82, st.z);
-      this.root.add(gem);
+      ind.position.set(st.x + (st.bank === 'left' ? 0.95 : -0.95), 0.06, st.z);
+      this.root.add(ind);
 
-      this.standupViews.push({ data: st, mesh, gem });
+      this.standupViews.push({ data: st, mesh, ind });
     }
   }
 
   _buildRollovers() {
     for (const r of this.physics.rollovers) {
       const pad = createComicMesh(
-        new THREE.CylinderGeometry(0.62, 0.66, 0.12, 8),
+        new THREE.CylinderGeometry(0.58, 0.62, 0.12, 8),
         { color: PALETTE.paper, halftoneScale: 5.0, halftoneStrength: 0.3 },
         { thickness: 0.05, boilAmp: 0.025 }
       );
@@ -501,91 +401,100 @@ export class PinballTableView {
       this.root.add(pad);
 
       const pip = createComicMesh(
-        new THREE.OctahedronGeometry(0.36, 0),
+        new THREE.OctahedronGeometry(0.34, 0),
         { color: r.color, halftoneScale: 5.0, halftoneStrength: 0.35 },
-        { thickness: 0.055, boilAmp: 0.032 }
+        { thickness: 0.05, boilAmp: 0.03 }
       );
-      pip.position.set(r.x, 0.48, r.z);
+      pip.position.set(r.x, 0.46, r.z);
       this.root.add(pip);
 
       this.rolloverViews.push({ data: r, pad, pip });
     }
   }
 
-  _buildElevatedRamp() {
-    const curve = this.physics.rampCurve;
-    const steps = 48;
-    const pts = curve.getPoints(steps);
-    const railOffset = 0.76;
-    const leftPts = [];
-    const rightPts = [];
+  _buildTwinRamps() {
+    // Both Twin Habitrail Ramps share identical sleek Cyan Wireform Rail + Yellow Entry Arch styling!
     const up = new THREE.Vector3(0, 1, 0);
+    const railOffset = 0.72;
 
-    for (let i = 0; i <= steps; i++) {
-      const p = pts[i];
-      const next = pts[Math.min(i + 1, steps)];
-      const prev = pts[Math.max(i - 1, 0)];
-      const tan = new THREE.Vector3().subVectors(next, prev).normalize();
-      const side = new THREE.Vector3().crossVectors(tan, up).normalize();
-      leftPts.push(p.clone().addScaledVector(side, -railOffset).add(new THREE.Vector3(0, -0.25, 0)));
-      rightPts.push(p.clone().addScaledVector(side, railOffset).add(new THREE.Vector3(0, -0.25, 0)));
-    }
+    for (const rc of this.physics.rampCurves) {
+      const meshes = [];
+      const steps = 38;
+      const pts = rc.curve.getPoints(steps);
+      const leftPts = [];
+      const rightPts = [];
 
-    const railL = createComicMesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftPts), 64, 0.15, 6, false),
-      { color: PALETTE.yellow, halftoneScale: 5.5, halftoneStrength: 0.45 },
-      { thickness: 0.06, boilAmp: 0.028 }
-    );
-    const railR = createComicMesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightPts), 64, 0.15, 6, false),
-      { color: PALETTE.cyan, halftoneScale: 5.5, halftoneStrength: 0.45 },
-      { thickness: 0.06, boilAmp: 0.028 }
-    );
-    this.root.add(railL, railR);
-    this.rampTrackMeshes.push(railL, railR);
+      for (let i = 0; i <= steps; i++) {
+        const p = pts[i];
+        const next = pts[Math.min(i + 1, steps)];
+        const prev = pts[Math.max(i - 1, 0)];
+        const tan = new THREE.Vector3().subVectors(next, prev).normalize();
+        const side = new THREE.Vector3().crossVectors(tan, up).normalize();
+        leftPts.push(p.clone().addScaledVector(side, -railOffset).add(new THREE.Vector3(0, -0.25, 0)));
+        rightPts.push(p.clone().addScaledVector(side, railOffset).add(new THREE.Vector3(0, -0.25, 0)));
+      }
 
-    for (let i = 2; i < steps - 1; i += 3) {
-      const mid = new THREE.Vector3().addVectors(leftPts[i], rightPts[i]).multiplyScalar(0.5);
-      const tie = createComicMesh(
-        new THREE.BoxGeometry(railOffset * 2.1, 0.14, 0.30),
-        { color: i % 6 === 2 ? PALETTE.magenta : PALETTE.paper, halftoneScale: 5.5, halftoneStrength: 0.4 },
-        { thickness: 0.048, boilAmp: 0.022 }
+      const railL = createComicMesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftPts), 48, 0.14, 6, false),
+        { color: PALETTE.cyan, halftoneScale: 5.5, halftoneStrength: 0.45 },
+        { thickness: 0.055, boilAmp: 0.026 }
       );
-      tie.position.copy(mid).add(new THREE.Vector3(0, -0.18, 0));
-      tie.lookAt(pts[Math.min(i + 1, steps)].x, tie.position.y, pts[Math.min(i + 1, steps)].z);
-      this.root.add(tie);
-      this.rampTrackMeshes.push(tie);
+      const railR = createComicMesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightPts), 48, 0.14, 6, false),
+        { color: PALETTE.cyan, halftoneScale: 5.5, halftoneStrength: 0.45 },
+        { thickness: 0.055, boilAmp: 0.026 }
+      );
+      this.root.add(railL, railR);
+      meshes.push(railL, railR);
 
-      if (i % 9 === 5 && mid.y > 1.3) {
-        const pillarH = mid.y - 0.18;
-        const pillar = createComicMesh(
-          new THREE.CylinderGeometry(0.18, 0.24, pillarH, 6),
-          { color: PALETTE.ink, halftoneScale: 6.0, halftoneStrength: 0.25 },
+      // Matching cross-ties & clean dark-ink support pillars
+      for (let i = 2; i < steps - 1; i += 4) {
+        const mid = new THREE.Vector3().addVectors(leftPts[i], rightPts[i]).multiplyScalar(0.5);
+        const tie = createComicMesh(
+          new THREE.BoxGeometry(railOffset * 2.1, 0.13, 0.26),
+          { color: PALETTE.paper, halftoneScale: 5.5, halftoneStrength: 0.35 },
           { thickness: 0.045, boilAmp: 0.02 }
         );
-        pillar.position.set(mid.x, pillarH * 0.5, mid.z);
-        this.root.add(pillar);
+        tie.position.copy(mid).add(new THREE.Vector3(0, -0.18, 0));
+        tie.lookAt(pts[Math.min(i + 1, steps)].x, tie.position.y, pts[Math.min(i + 1, steps)].z);
+        this.root.add(tie);
+        meshes.push(tie);
+
+        if (i % 8 === 6 && mid.y > 1.2) {
+          const pillarH = mid.y - 0.18;
+          const pillar = createComicMesh(
+            new THREE.CylinderGeometry(0.15, 0.20, pillarH, 6),
+            { color: PALETTE.slate },
+            { thickness: 0.04, boilAmp: 0.02 }
+          );
+          pillar.position.set(mid.x, pillarH * 0.5, mid.z);
+          this.root.add(pillar);
+        }
       }
+
+      // Twin Matching Entry Arch Gate (clearly frames Left Ramp & Right Ramp!)
+      const gateCenterX = (rc.entryXMin + rc.entryXMax) * 0.5;
+      const gateW = rc.entryXMax - rc.entryXMin;
+      const gateGroup = new THREE.Group();
+      gateGroup.position.set(gateCenterX, 0, rc.entryZ);
+      this.root.add(gateGroup);
+
+      const postGeo = new THREE.BoxGeometry(0.36, 2.3, 0.36);
+      const pL = createComicMesh(postGeo, { color: PALETTE.slate }, { thickness: 0.06, boilAmp: 0.028 });
+      pL.position.set(-gateW * 0.56, 1.15, 0);
+      const pR = createComicMesh(postGeo, { color: PALETTE.slate }, { thickness: 0.06, boilAmp: 0.028 });
+      pR.position.set(gateW * 0.56, 1.15, 0);
+      const lintel = createComicMesh(
+        new THREE.BoxGeometry(gateW * 1.28, 0.50, 0.46),
+        { color: PALETTE.cyan, halftoneScale: 4.8, halftoneStrength: 0.45 },
+        { thickness: 0.08, boilAmp: 0.036 }
+      );
+      lintel.position.set(0, 2.42, 0);
+      gateGroup.add(pL, pR, lintel);
+      meshes.push(lintel);
+
+      this.rampGroups.push({ data: rc, meshes });
     }
-
-    // Ramp Entry Gate Arch at (8.25, -8.6)
-    const gateGroup = new THREE.Group();
-    gateGroup.position.set(8.25, 0, -8.6);
-    this.root.add(gateGroup);
-
-    const postGeo = new THREE.BoxGeometry(0.42, 2.5, 0.42);
-    const pL = createComicMesh(postGeo, { color: PALETTE.crimson }, { thickness: 0.065, boilAmp: 0.03 });
-    pL.position.set(-1.9, 1.25, 0);
-    const pR = createComicMesh(postGeo, { color: PALETTE.crimson }, { thickness: 0.065, boilAmp: 0.03 });
-    pR.position.set(1.9, 1.25, 0);
-    const lintel = createComicMesh(
-      new THREE.BoxGeometry(4.35, 0.56, 0.52),
-      { color: PALETTE.yellow, halftoneScale: 4.8, halftoneStrength: 0.45 },
-      { thickness: 0.085, boilAmp: 0.04 }
-    );
-    lintel.position.set(0, 2.58, 0);
-    gateGroup.add(pL, pR, lintel);
-    this.rampTrackMeshes.push(lintel);
   }
 
   _buildFlippers() {
@@ -599,26 +508,21 @@ export class PinballTableView {
       shape.absarc(f.len, 0, f.rTip, -Math.PI * 0.5, Math.PI * 0.5, false);
       shape.closePath();
 
-      const bladeGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.96, bevelEnabled: false });
+      const bladeGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.94, bevelEnabled: false });
       bladeGeo.rotateX(Math.PI / 2);
-      bladeGeo.translate(0, 0.48, 0);
+      bladeGeo.translate(0, 0.47, 0);
 
       const blade = createComicMesh(
         bladeGeo,
-        {
-          color: f.isUpper ? PALETTE.yellow : PALETTE.crimson,
-          halftoneScale: 4.8,
-          halftoneStrength: 0.55,
-          specularStrength: 0.55,
-        },
-        { thickness: 0.09, boilAmp: 0.038 }
+        { color: PALETTE.crimson, halftoneScale: 4.8, halftoneStrength: 0.55, specularStrength: 0.55 },
+        { thickness: 0.09, boilAmp: 0.036 }
       );
       pivot.add(blade);
 
       const hub = createComicMesh(
-        new THREE.CylinderGeometry(f.rBase * 0.66, f.rBase * 0.72, 1.12, 8),
-        { color: f.isUpper ? PALETTE.crimson : PALETTE.yellow, halftoneScale: 5.0, halftoneStrength: 0.4 },
-        { thickness: 0.06, boilAmp: 0.025 }
+        new THREE.CylinderGeometry(f.rBase * 0.66, f.rBase * 0.72, 1.10, 8),
+        { color: PALETTE.yellow, halftoneScale: 5.0, halftoneStrength: 0.4 },
+        { thickness: 0.055, boilAmp: 0.025 }
       );
       pivot.add(hub);
 
@@ -627,22 +531,11 @@ export class PinballTableView {
         { color: PALETTE.paper, halftoneScale: 5.0, halftoneStrength: 0.2 },
         { thickness: 0.035, boilAmp: 0.02 }
       );
-      stripe.position.set(f.len * 0.48, 0.52, 0);
+      stripe.position.set(f.len * 0.48, 0.50, 0);
       pivot.add(stripe);
 
       this.flipperViews.push({ data: f, pivot, blade });
     }
-  }
-
-  _buildKickback() {
-    const kb = this.physics.kickback;
-    this.kickbackMesh = createComicMesh(
-      new THREE.CylinderGeometry(0.55, 0.65, 0.52, 6),
-      { color: PALETTE.cyan, halftoneScale: 4.8, halftoneStrength: 0.45, emissiveBoost: 0.15 },
-      { thickness: 0.07, boilAmp: 0.036 }
-    );
-    this.kickbackMesh.position.set(kb.x, 0.30, kb.z);
-    this.root.add(this.kickbackMesh);
   }
 
   _buildPlunger() {
@@ -651,31 +544,31 @@ export class PinballTableView {
     this.root.add(this.plungerGroup);
 
     const head = createComicMesh(
-      new THREE.CylinderGeometry(0.62, 0.62, 0.36, 8),
+      new THREE.CylinderGeometry(0.60, 0.60, 0.36, 8),
       { color: PALETTE.crimson, halftoneScale: 5.0, halftoneStrength: 0.5 },
-      { thickness: 0.07, boilAmp: 0.032 }
+      { thickness: 0.065, boilAmp: 0.03 }
     );
     head.rotation.x = Math.PI / 2;
     head.position.z = 0.20;
     this.plungerGroup.add(head);
 
     const rod = createComicMesh(
-      new THREE.CylinderGeometry(0.18, 0.18, 2.3, 6),
+      new THREE.CylinderGeometry(0.17, 0.17, 2.2, 6),
       { color: PALETTE.paper, halftoneScale: 5.5, halftoneStrength: 0.4 },
       { thickness: 0.05, boilAmp: 0.02 }
     );
     rod.rotation.x = Math.PI / 2;
-    rod.position.z = 1.4;
+    rod.position.z = 1.35;
     this.plungerGroup.add(rod);
 
     this.plungerCoils = [];
     for (let i = 0; i < 6; i++) {
       const coil = createComicMesh(
-        new THREE.TorusGeometry(0.38, 0.085, 6, 8),
+        new THREE.TorusGeometry(0.36, 0.08, 6, 8),
         { color: i % 2 === 0 ? PALETTE.yellow : PALETTE.cyan, halftoneScale: 5.0, halftoneStrength: 0.35 },
-        { thickness: 0.042, boilAmp: 0.02 }
+        { thickness: 0.04, boilAmp: 0.02 }
       );
-      coil.position.set(TABLE.shooterCenterX, 0.62, TABLE.plungerRestZ + 0.45 + i * 0.25);
+      coil.position.set(TABLE.shooterCenterX, 0.62, TABLE.plungerRestZ + 0.45 + i * 0.24);
       this.root.add(coil);
       this.plungerCoils.push(coil);
     }
@@ -683,12 +576,12 @@ export class PinballTableView {
 
   _buildBallSaveIndicator() {
     this.ballSaveMesh = createComicMesh(
-      new THREE.OctahedronGeometry(0.62, 0),
+      new THREE.OctahedronGeometry(0.58, 0),
       { color: PALETTE.cyan, halftoneScale: 5.0, halftoneStrength: 0.35, emissiveBoost: 0.25 },
-      { thickness: 0.07, boilAmp: 0.04 }
+      { thickness: 0.065, boilAmp: 0.04 }
     );
     this.ballSaveMesh.scale.set(1.25, 0.22, 1.25);
-    this.ballSaveMesh.position.set(0, 0.14, 21.4);
+    this.ballSaveMesh.position.set(0, 0.14, 18.8);
     this.root.add(this.ballSaveMesh);
   }
 
@@ -701,9 +594,9 @@ export class PinballTableView {
         halftoneScale: 4.4,
         halftoneStrength: 0.58,
         rimStrength: 0.95,
-        specularStrength: 0.92,
+        specularStrength: 0.94,
       },
-      { thickness: 0.09, boilAmp: 0.04 }
+      { thickness: 0.09, boilAmp: 0.038 }
     );
     mesh.position.set(ball.x, ball.y, ball.z);
     this.root.add(mesh);
@@ -712,7 +605,7 @@ export class PinballTableView {
     shadowGeo.rotateX(-Math.PI / 2);
     const shadow = new THREE.Mesh(
       shadowGeo,
-      new THREE.MeshBasicMaterial({ color: PALETTE.ink, transparent: true, opacity: 0.36 })
+      new THREE.MeshBasicMaterial({ color: PALETTE.ink, transparent: true, opacity: 0.35 })
     );
     shadow.position.set(ball.x, 0.03, ball.z);
     this.root.add(shadow);
@@ -743,7 +636,6 @@ export class PinballTableView {
   }
 
   update(dt, time) {
-    // 1. Balls
     for (const b of this.physics.balls) {
       let entry = this.ballMeshes.get(b.id);
       if (!entry) { this.addBallMesh(b); entry = this.ballMeshes.get(b.id); }
@@ -755,11 +647,10 @@ export class PinballTableView {
       entry.shadow.scale.setScalar(heightRatio);
     }
 
-    // 2. Pop Bumpers
     for (const bv of this.bumperViews) {
       const { data, cap, body, topper } = bv;
       const r = data.recoil;
-      cap.position.y = 1.30 - r * 0.28;
+      cap.position.y = 1.28 - r * 0.28;
       const popScale = 1.0 + r * 0.24;
       cap.scale.set(popScale, 1.0 - r * 0.18, popScale);
       body.scale.set(1.0 + r * 0.14, 1.0, 1.0 + r * 0.14);
@@ -767,31 +658,10 @@ export class PinballTableView {
       cap.userData.outlineMat.uniforms.uFlash.value = data.flash;
       body.userData.comicMat.uniforms.uFlash.value = data.flash * 0.7;
       topper.rotation.y += dt * (2.2 + r * 14.0);
-      topper.rotation.x += dt * (1.2 + r * 8.0);
-      topper.position.y = 2.15 + Math.sin(time * 4.0 + data.id * 2.0) * 0.12 + r * 0.55;
+      topper.position.y = 2.02 + Math.sin(time * 4.0 + data.id * 2.0) * 0.10 + r * 0.52;
       topper.userData.comicMat.uniforms.uFlash.value = data.flash;
     }
 
-    // 3. Rotating Center Whirl-Prism
-    const wb = this.physics.whirlBumper;
-    this.whirlRotor.rotation.y = wb.angle;
-    const ws = 1.0 + wb.recoil * 0.24;
-    this.whirlRotor.scale.set(ws, 1.0 - wb.recoil * 0.15, ws);
-    this.whirlCore.userData.comicMat.uniforms.uFlash.value = wb.flash;
-    this.whirlCross.userData.comicMat.uniforms.uFlash.value = wb.flash;
-    this.whirlGem.rotation.y -= dt * 3.2;
-    this.whirlGem.userData.comicMat.uniforms.uFlash.value = wb.flash;
-
-    // 4. Saucer
-    this.saucerRim.rotation.z = time * 1.4;
-    this.saucerRim.userData.comicMat.uniforms.uFlash.value = this.physics.saucer.flash;
-    this.saucerRim.userData.outlineMat.uniforms.uFlash.value = this.physics.saucer.flash;
-
-    // 5. Kinetic Spinner
-    this.spinnerPivot.rotation.x = this.physics.spinner.angle;
-    this.spinnerBlade.userData.comicMat.uniforms.uFlash.value = this.physics.spinner.flash;
-
-    // 6. Slingshots
     for (const sv of this.slingshotViews) {
       const fl = sv.data.flash;
       sv.mesh.userData.comicMat.uniforms.uFlash.value = fl;
@@ -800,64 +670,50 @@ export class PinballTableView {
       sv.kickerBar.scale.set(1, 1 + fl * 0.5, 1 + fl * 0.6);
     }
 
-    // 7. Drop Targets
     for (const dv of this.dropTargetViews) {
       const d = dv.data;
       dv.mesh.position.y = 0.68 - d.dropAnim * 0.64;
       dv.mesh.userData.comicMat.uniforms.uFlash.value = d.flash;
       dv.mesh.userData.outlineMat.uniforms.uFlash.value = d.flash;
-      dv.ind.userData.comicMat.uniforms.uFlash.value = d.down ? 0.55 : 0.0;
+      dv.ind.userData.comicMat.uniforms.uFlash.value = d.down ? 0.65 : 0.0;
     }
 
-    // 8. Standup Gems
     for (const stv of this.standupViews) {
       const st = stv.data;
       stv.mesh.userData.comicMat.uniforms.uFlash.value = st.lit ? 0.45 + st.flash * 0.55 : st.flash;
-      stv.gem.rotation.y += dt * (st.lit ? 5.5 : 1.6);
-      stv.gem.position.y = 1.82 + (st.lit ? 0.32 + Math.sin(time * 7 + st.id) * 0.1 : 0);
-      stv.gem.scale.setScalar(st.lit ? 1.28 : 0.85);
-      stv.gem.userData.comicMat.uniforms.uFlash.value = st.lit ? 0.5 + st.flash * 0.5 : st.flash;
+      stv.ind.userData.comicMat.uniforms.uFlash.value = st.lit ? 0.75 : 0.0;
     }
 
-    // 9. Rollovers
     for (const rv of this.rolloverViews) {
       const r = rv.data;
       rv.pad.userData.comicMat.uniforms.uFlash.value = r.lit ? 0.45 + r.flash * 0.55 : r.flash;
-      rv.pip.position.y = r.lit ? 0.88 + Math.sin(time * 7.0 + r.id) * 0.1 : 0.38;
+      rv.pip.position.y = r.lit ? 0.86 + Math.sin(time * 7.0 + r.id) * 0.1 : 0.38;
       rv.pip.rotation.y += dt * (r.lit ? 5.0 : 1.2);
-      rv.pip.scale.setScalar(r.lit ? 1.28 : 0.72);
+      rv.pip.scale.setScalar(r.lit ? 1.25 : 0.72);
       rv.pip.userData.comicMat.uniforms.uFlash.value = r.lit ? 0.4 + r.flash * 0.6 : 0.0;
     }
 
-    // 10. Ramp Flash
-    for (const rm of this.rampTrackMeshes) {
-      rm.userData.comicMat.uniforms.uFlash.value = this.physics.rampFlash * 0.85;
+    for (const rg of this.rampGroups) {
+      for (const m of rg.meshes) {
+        m.userData.comicMat.uniforms.uFlash.value = rg.data.flash * 0.85;
+      }
     }
 
-    // 11. Flippers
     for (const fv of this.flipperViews) {
       fv.pivot.rotation.y = -fv.data.angle;
       fv.blade.userData.comicMat.uniforms.uFlash.value = fv.data.flash * 0.8;
       fv.blade.userData.outlineMat.uniforms.uFlash.value = fv.data.flash;
     }
 
-    // 12. Left Outlane Kickback Indicator
-    const kb = this.physics.kickback;
-    this.kickbackMesh.position.y = kb.armed ? 0.32 + Math.sin(time * 5.0) * 0.06 : 0.08;
-    this.kickbackMesh.scale.setScalar(kb.armed ? 1.0 : 0.65);
-    this.kickbackMesh.userData.comicMat.uniforms.uFlash.value = kb.armed ? 0.25 + kb.flash * 0.75 : kb.flash;
-
-    // 13. Plunger
     const charge = this.physics.plungerCharge;
-    const headZ = TABLE.plungerRestZ + charge * 1.55;
+    const headZ = TABLE.plungerRestZ + charge * 1.5;
     this.plungerGroup.position.z = headZ;
-    const backZ = 23.75;
+    const backZ = 21.15;
     for (let i = 0; i < this.plungerCoils.length; i++) {
       const t = (i + 0.5) / this.plungerCoils.length;
       this.plungerCoils[i].position.z = headZ + 0.34 + t * (backZ - (headZ + 0.34));
     }
 
-    // 14. Ball Save Diamond
     const bs = this.physics.ballSaveTimer;
     if (bs > 0) {
       this.ballSaveMesh.visible = bs > 2.5 || Math.floor(time * 12) % 2 === 0;

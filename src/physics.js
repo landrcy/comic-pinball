@@ -1,126 +1,97 @@
 import * as THREE from 'three';
 import { PALETTE } from './shaders.js';
+import { SFX } from './audio.js';
 
 export const BALL_R = 0.62;
-export const GRAVITY_Z = 22.5;
-export const MAX_SPEED = 78.0;
+export const GRAVITY_Z = 22.0;
+export const MAX_SPEED = 74.0;
 export const SUBSTEPS = 12;
 
-// Placeholder audio hook — ready for real recorded SFX samples later
-export const SFX = {
-  play(_name, _intensity = 1.0) {},
-};
-
-// Expanded, Spacious Geometric Arcade Table Single Source of Truth
+// Classic Williams WPC "Fan Layout" Pinball Table (1 : 2.08 authentic arcade proportions)
 export const TABLE = {
-  leftWallX: -12.5,
-  rightWallX: 12.5,
-  shooterLeftX: 12.9,
-  shooterRightX: 14.7,
-  shooterCenterX: 13.8,
-  topArchZ: -15.0,
+  leftWallX: -11.0,
+  rightWallX: 11.0,
+  shooterLeftX: 11.4,
+  shooterRightX: 13.2,
+  shooterCenterX: 12.3,
+  topArchZ: -14.0,
   topArchCx: 1.1,
-  topArchRx: 13.6, // spans -12.5 to +14.7
-  topArchRz: 12.2, // top apex at z = -27.2
-  drainZ: 24.8,
-  plungerRestZ: 22.0,
+  topArchRx: 12.1, // spans -11.0 to +13.2
+  topArchRz: 10.6, // apex at z = -24.6
+  drainZ: 21.8,
+  plungerRestZ: 19.2,
 
-  // 4 Spaced-Out Pop-Bumper Cylinders (wide diamond layout)
+  // Cohesive Upper-Center 3-Jet-Bumper Nest (matching classic crimson/white/yellow family!)
   bumpers: [
-    { id: 0, x: -4.6, z: -12.6, r: 1.5, color: PALETTE.cyan, score: 350, kick: 29.0, flash: 0, recoil: 0 },
-    { id: 1, x: 4.6, z: -12.6, r: 1.5, color: PALETTE.magenta, score: 350, kick: 29.0, flash: 0, recoil: 0 },
-    { id: 2, x: 0.0, z: -7.2, r: 1.55, color: PALETTE.yellow, score: 500, kick: 30.5, flash: 0, recoil: 0 },
-    { id: 3, x: 0.0, z: -17.0, r: 1.48, color: PALETTE.crimson, score: 650, kick: 31.5, flash: 0, recoil: 0 },
+    { id: 0, x: -3.1, z: -13.6, r: 1.38, color: PALETTE.crimson, score: 400, kick: 28.5, flash: 0, recoil: 0 },
+    { id: 1, x: 3.1, z: -13.6, r: 1.38, color: PALETTE.crimson, score: 400, kick: 28.5, flash: 0, recoil: 0 },
+    { id: 2, x: 0.0, z: -17.4, r: 1.38, color: PALETTE.crimson, score: 500, kick: 29.5, flash: 0, recoil: 0 },
   ],
 
-  // Rotating Center Geometric Whirl-Prism Kinetic Bumper
-  whirlBumper: {
-    x: 0.0,
-    z: 1.8,
-    r: 1.62,
-    angle: 0,
-    spinSpeed: 1.9,
-    kick: 25.5,
-    flash: 0,
-    recoil: 0,
-  },
-
-  // Upper-Left Captive Kickback Saucer (timed hold + guaranteed high-speed eject, ZERO soft-locks!)
-  saucer: {
-    x: -8.4,
-    z: -15.5,
-    r: 1.32,
-    flash: 0,
-  },
-
-  // Left Orbit Kinetic Spinner Gate
-  spinner: {
-    x: -9.6,
-    z: -7.2,
-    halfW: 1.35,
-    angle: 0,
-    spinVel: 0,
-    turnAcc: 0,
-    flash: 0,
-  },
-
-  // Wide Lower Slingshot Triangles
+  // Twin Symmetrical Slingshot Triangles (Italian bottom!)
   slingshots: [
     {
       id: 0,
       side: -1,
-      color: PALETTE.cyan,
-      a: { x: -8.2, z: 9.2 },
-      b: { x: -8.2, z: 14.6 },
-      c: { x: -4.8, z: 16.4 },
-      kick: 26.5,
+      color: PALETTE.magenta,
+      a: { x: -7.2, z: 8.2 },
+      b: { x: -7.2, z: 12.8 },
+      c: { x: -4.2, z: 14.4 },
+      kick: 25.5,
       flash: 0,
     },
     {
       id: 1,
       side: 1,
       color: PALETTE.magenta,
-      a: { x: 8.2, z: 9.2 },
-      b: { x: 8.2, z: 14.6 },
-      c: { x: 4.8, z: 16.4 },
-      kick: 26.5,
+      a: { x: 7.2, z: 8.2 },
+      b: { x: 7.2, z: 12.8 },
+      c: { x: 4.2, z: 14.4 },
+      kick: 25.5,
       flash: 0,
     },
   ],
 
-  // Left 4-Target Geometric Drop Bank (100% unobstructed, clear all 4 -> MULTIBALL!)
+  // Classic Attack-From-Mars Center 3-Drop-Target Bank (guards jet bumpers -> clear all 3 = MULTIBALL!)
   dropTargets: [
-    { id: 0, x: -10.95, z: 0.5, angle: 0.16, halfLen: 0.85, color: PALETTE.cyan, down: false, dropAnim: 0, flash: 0 },
-    { id: 1, x: -10.62, z: 2.6, angle: 0.16, halfLen: 0.85, color: PALETTE.magenta, down: false, dropAnim: 0, flash: 0 },
-    { id: 2, x: -10.29, z: 4.7, angle: 0.16, halfLen: 0.85, color: PALETTE.yellow, down: false, dropAnim: 0, flash: 0 },
-    { id: 3, x: -9.96, z: 6.8, angle: 0.16, halfLen: 0.85, color: PALETTE.crimson, down: false, dropAnim: 0, flash: 0 },
+    { id: 0, x: -2.0, z: -8.2, angle: Math.PI / 2, halfLen: 0.80, color: PALETTE.yellow, down: false, dropAnim: 0, flash: 0 },
+    { id: 1, x: 0.0, z: -8.2, angle: Math.PI / 2, halfLen: 0.80, color: PALETTE.yellow, down: false, dropAnim: 0, flash: 0 },
+    { id: 2, x: 2.0, z: -8.2, angle: Math.PI / 2, halfLen: 0.80, color: PALETTE.yellow, down: false, dropAnim: 0, flash: 0 },
   ],
 
-  // Right 3-Target Standup Geometric Gem Bank (hit all 3 -> 2X OVERDRIVE + re-arm Kickback!)
+  // Twin Matching Side 3-Standup Target Banks (tucked cleanly against outer left & right walls)
   standupTargets: [
-    { id: 0, x: 10.75, z: 1.4, angle: -0.16, halfLen: 0.88, color: PALETTE.cyan, lit: false, flash: 0 },
-    { id: 1, x: 10.42, z: 3.7, angle: -0.16, halfLen: 0.88, color: PALETTE.yellow, lit: false, flash: 0 },
-    { id: 2, x: 10.09, z: 6.0, angle: -0.16, halfLen: 0.88, color: PALETTE.magenta, lit: false, flash: 0 },
+    { id: 0, bank: 'left', x: -10.52, z: 1.0, angle: 0.0, halfLen: 0.78, color: PALETTE.yellow, lit: false, flash: 0 },
+    { id: 1, bank: 'left', x: -10.52, z: 3.1, angle: 0.0, halfLen: 0.78, color: PALETTE.yellow, lit: false, flash: 0 },
+    { id: 2, bank: 'left', x: -10.52, z: 5.2, angle: 0.0, halfLen: 0.78, color: PALETTE.yellow, lit: false, flash: 0 },
+    { id: 3, bank: 'right', x: 10.52, z: 1.0, angle: 0.0, halfLen: 0.78, color: PALETTE.yellow, lit: false, flash: 0 },
+    { id: 4, bank: 'right', x: 10.52, z: 3.1, angle: 0.0, halfLen: 0.78, color: PALETTE.yellow, lit: false, flash: 0 },
+    { id: 5, bank: 'right', x: 10.52, z: 5.2, angle: 0.0, halfLen: 0.78, color: PALETTE.yellow, lit: false, flash: 0 },
   ],
 
-  // 4 Upper Rollover Lanes (C, M, Y, K)
+  // Upper 3 Rollover Lanes (C, M, Y) feeding directly into the 3 Jet Bumpers
   rollovers: [
-    { id: 0, x: -4.2, z: -22.0, color: PALETTE.cyan, lit: false, flash: 0 },
-    { id: 1, x: -1.4, z: -22.0, color: PALETTE.magenta, lit: false, flash: 0 },
-    { id: 2, x: 1.4, z: -22.0, color: PALETTE.yellow, lit: false, flash: 0 },
-    { id: 3, x: 4.2, z: -22.0, color: PALETTE.crimson, lit: false, flash: 0 },
+    { id: 0, x: -2.8, z: -20.8, color: PALETTE.cyan, lit: false, flash: 0 },
+    { id: 1, x: 0.0, z: -20.8, color: PALETTE.yellow, lit: false, flash: 0 },
+    { id: 2, x: 2.8, z: -20.8, color: PALETTE.magenta, lit: false, flash: 0 },
   ],
 
-  // Dual Main Flippers + 3rd Upper-Right Mini-Flipper!
+  // Twin Outer Orbit Loop Sensors (Left Orbit & Right Orbit)
+  orbits: [
+    { id: 0, side: -1, x: -9.3, z: -9.5, r: 1.45, flash: 0 },
+    { id: 1, side: 1, x: 9.3, z: -9.5, r: 1.45, flash: 0 },
+  ],
+
+  // Iconic Symmetrical Dual Bottom Flippers (clean, generous, wide-open sightlines!)
   flippers: [
     {
       id: 'left',
       side: -1,
-      px: -5.15,
-      pz: 19.2,
-      len: 3.95,
-      rBase: 0.60,
-      rTip: 0.36,
+      px: -4.55,
+      pz: 16.8,
+      len: 3.65,
+      rBase: 0.58,
+      rTip: 0.34,
       restAngle: 0.44,
       activeAngle: -0.50,
       angle: 0.44,
@@ -131,11 +102,11 @@ export const TABLE = {
     {
       id: 'right',
       side: 1,
-      px: 5.15,
-      pz: 19.2,
-      len: 3.95,
-      rBase: 0.60,
-      rTip: 0.36,
+      px: 4.55,
+      pz: 16.8,
+      len: 3.65,
+      rBase: 0.58,
+      rTip: 0.34,
       restAngle: Math.PI - 0.44,
       activeAngle: Math.PI + 0.50,
       angle: Math.PI - 0.44,
@@ -143,42 +114,48 @@ export const TABLE = {
       pressed: false,
       flash: 0,
     },
-    {
-      id: 'upper_right',
-      side: 1,
-      isUpper: true,
-      px: 10.65,
-      pz: -2.4,
-      len: 2.85,
-      rBase: 0.48,
-      rTip: 0.30,
-      restAngle: Math.PI - 0.55,
-      activeAngle: Math.PI + 0.48,
-      angle: Math.PI - 0.55,
-      omega: 0,
-      pressed: false,
-      flash: 0,
-    },
   ],
 
-  // Left Outlane Kickback Save Piston
-  kickback: {
-    x: -11.35,
-    z: 16.5,
-    armed: true,
-    flash: 0,
-  },
-
-  // Elevated 3D Geometric Cross-Ramp (Right Upper Entry -> High Top Bridge -> Far Left Return -> Left Inlane!)
-  rampPoints: [
-    new THREE.Vector3(8.2, 0.62, -8.6),
-    new THREE.Vector3(9.6, 2.55, -14.8),
-    new THREE.Vector3(7.4, 3.75, -22.2),
-    new THREE.Vector3(0.0, 3.95, -24.8),
-    new THREE.Vector3(-9.2, 3.55, -21.5),
-    new THREE.Vector3(-12.1, 2.65, -10.5),
-    new THREE.Vector3(-12.0, 1.75, 4.5),
-    new THREE.Vector3(-9.35, 0.62, 12.6),
+  // Twin Symmetrical Elevated Cyan Wireform Habitrail Ramps!
+  // Left Ramp: mid-left entry -> curves high over upper-left -> feeds Left Inlane!
+  // Right Ramp: mid-right entry -> curves high over upper-right -> feeds Right Inlane!
+  ramps: [
+    {
+      id: 'left',
+      side: -1,
+      entryXMin: -7.1,
+      entryXMax: -4.0,
+      entryZ: -6.8,
+      exitVx: 0.15,
+      exitVz: 15.0,
+      points: [
+        new THREE.Vector3(-5.55, 0.62, -6.8),
+        new THREE.Vector3(-6.4, 2.35, -12.6),
+        new THREE.Vector3(-8.4, 3.25, -17.6),
+        new THREE.Vector3(-10.2, 2.85, -12.2),
+        new THREE.Vector3(-10.25, 2.0, -2.5),
+        new THREE.Vector3(-9.6, 1.25, 5.2),
+        new THREE.Vector3(-8.2, 0.62, 10.4),
+      ],
+    },
+    {
+      id: 'right',
+      side: 1,
+      entryXMin: 4.0,
+      entryXMax: 7.1,
+      entryZ: -6.8,
+      exitVx: -0.15,
+      exitVz: 15.0,
+      points: [
+        new THREE.Vector3(5.55, 0.62, -6.8),
+        new THREE.Vector3(6.4, 2.35, -12.6),
+        new THREE.Vector3(8.4, 3.25, -17.6),
+        new THREE.Vector3(10.2, 2.85, -12.2),
+        new THREE.Vector3(10.25, 2.0, -2.5),
+        new THREE.Vector3(9.6, 1.25, 5.2),
+        new THREE.Vector3(8.2, 0.62, 10.4),
+      ],
+    },
   ],
 };
 
@@ -198,8 +175,10 @@ function closestPointOnSegment(px, pz, ax, az, bx, bz) {
 export class PinballPhysics {
   constructor(callbacks = {}) {
     this.cb = callbacks;
-    this.rampCurve = new THREE.CatmullRomCurve3(TABLE.rampPoints, false, 'catmullrom', 0.35);
-    this.rampLength = this.rampCurve.getLength();
+    this.rampCurves = TABLE.ramps.map((r) => {
+      const curve = new THREE.CatmullRomCurve3(r.points, false, 'catmullrom', 0.35);
+      return { ...r, curve, length: curve.getLength(), flash: 0 };
+    });
 
     this.walls = [];
     this.posts = [];
@@ -228,16 +207,12 @@ export class PinballPhysics {
     this.nudgeCooldown = 0;
 
     this.bumpers = TABLE.bumpers.map((b) => ({ ...b }));
-    this.whirlBumper = { ...TABLE.whirlBumper };
-    this.saucer = { ...TABLE.saucer };
-    this.spinner = { ...TABLE.spinner };
     this.slingshots = TABLE.slingshots.map((s) => ({ ...s, a: { ...s.a }, b: { ...s.b }, c: { ...s.c } }));
     this.dropTargets = TABLE.dropTargets.map((d) => ({ ...d }));
     this.standupTargets = TABLE.standupTargets.map((s) => ({ ...s }));
     this.rollovers = TABLE.rollovers.map((r) => ({ ...r }));
+    this.orbits = TABLE.orbits.map((o) => ({ ...o }));
     this.flippers = TABLE.flippers.map((f) => ({ ...f }));
-    this.kickback = { ...TABLE.kickback };
-    this.rampFlash = 0;
 
     this.spawnBallInShooter(PALETTE.paper);
   }
@@ -246,12 +221,12 @@ export class PinballPhysics {
     this.walls.push({ x1, z1, x2, z2, restitution, oneWayNormal });
   }
 
-  _addPost(x, z, r = 0.34, restitution = 0.76) {
+  _addPost(x, z, r = 0.34, restitution = 0.78) {
     this.posts.push({ x, z, r, restitution });
   }
 
   _buildStaticGeometry() {
-    // 1. Smooth 26-segment Top Arch from right shooter wall to left outer wall
+    // 1. Smooth 26-segment Classic Top Arch
     const segs = 26;
     let prevX = TABLE.topArchCx + TABLE.topArchRx;
     let prevZ = TABLE.topArchZ;
@@ -264,77 +239,66 @@ export class PinballPhysics {
       prevZ = nz;
     }
 
-    // 2. Outer Playfield Walls & Sloped Lower Drain Apron (steep angle -> ZERO resting stalls!)
-    this._addWall(TABLE.leftWallX, TABLE.topArchZ, TABLE.leftWallX, 19.6, 0.56);
-    this._addWall(TABLE.leftWallX, 19.6, -2.95, 24.4, 0.48);
+    // 2. Outer Walls & Steep Sloped Lower Aprons (ZERO stalling ledges!)
+    this._addWall(TABLE.leftWallX, TABLE.topArchZ, TABLE.leftWallX, 17.0, 0.56);
+    this._addWall(TABLE.leftWallX, 17.0, -2.7, 21.4, 0.48);
 
-    this._addWall(TABLE.shooterRightX, TABLE.topArchZ, TABLE.shooterRightX, 23.8, 0.52);
-    this._addWall(TABLE.shooterLeftX, 23.8, TABLE.shooterRightX, 23.8, 0.32);
+    this._addWall(TABLE.shooterRightX, TABLE.topArchZ, TABLE.shooterRightX, 21.2, 0.52);
+    this._addWall(TABLE.shooterLeftX, 21.2, TABLE.shooterRightX, 21.2, 0.30);
 
-    // Shooter divider wall (playfield rightWallX = 12.5, shooterLeftX = 12.9)
-    this._addWall(TABLE.rightWallX, -15.0, TABLE.rightWallX, 19.6, 0.56);
-    this._addWall(TABLE.shooterLeftX, -15.0, TABLE.shooterLeftX, 23.8, 0.50);
-    this._addPost(12.7, -15.0, 0.28, 0.68);
+    // Shooter Lane Divider (playfield rightWallX = 11.0, shooterLeftX = 11.4)
+    this._addWall(TABLE.rightWallX, -14.0, TABLE.rightWallX, 17.0, 0.56);
+    this._addWall(TABLE.shooterLeftX, -14.0, TABLE.shooterLeftX, 21.2, 0.50);
+    this._addPost(11.2, -14.0, 0.26, 0.68);
 
-    this._addWall(TABLE.rightWallX, 19.6, 2.95, 24.4, 0.48);
+    this._addWall(TABLE.rightWallX, 17.0, 2.7, 21.4, 0.48);
 
-    // One-way gate at top of shooter lane (blocks playfield balls from falling back into shooter lane)
-    this._addWall(12.5, -15.0, 12.5, -21.8, 0.62, { x: -1, z: 0 });
+    // One-Way Shooter Gate (blocks balls from re-entering shooter lane)
+    this._addWall(11.0, -14.0, 11.0, -20.2, 0.62, { x: -1, z: 0 });
 
-    // 3. 4 Upper Rollover Lane Dividers (5 rounded-cap fins creating 4 spacious 2.44-wide lanes)
-    for (const dx of [-5.6, -2.8, 0.0, 2.8, 5.6]) {
-      this._addWall(dx - 0.18, -23.5, dx - 0.18, -20.5, 0.6);
-      this._addWall(dx + 0.18, -23.5, dx + 0.18, -20.5, 0.6);
-      this._addPost(dx, -23.5, 0.22, 0.74);
-      this._addPost(dx, -20.5, 0.22, 0.74);
+    // 3. Upper 3 Rollover Lane Dividers (4 rounded-cap fins forming 3 wide 2.4-unit lanes)
+    for (const dx of [-4.2, -1.4, 1.4, 4.2]) {
+      this._addWall(dx - 0.16, -22.2, dx - 0.16, -19.4, 0.60);
+      this._addWall(dx + 0.16, -22.2, dx + 0.16, -19.4, 0.60);
+      this._addPost(dx, -22.2, 0.22, 0.74);
+      this._addPost(dx, -19.4, 0.22, 0.74);
     }
 
-    // 4. Spacious Left & Right Inlane / Outlane Guide Rails (at X = +-10.2)
-    this._addWall(-10.2, 9.6, -10.2, 15.8, 0.52);
-    this._addWall(-10.2, 15.8, -5.15, 19.2, 0.42);
-    this._addPost(-10.2, 9.6, 0.30, 0.85);
-    this._addPost(-11.65, 9.0, 0.26, 0.90);
+    // 4. Symmetrical Twin Ramp Entrance Rubber Guide Posts (clean fan dividers!)
+    this._addPost(-7.45, -6.8, 0.36, 0.80);
+    this._addPost(-3.65, -6.8, 0.36, 0.80);
+    this._addPost(3.65, -6.8, 0.36, 0.80);
+    this._addPost(7.45, -6.8, 0.36, 0.80);
 
-    this._addWall(10.2, 9.6, 10.2, 15.8, 0.52);
-    this._addWall(10.2, 15.8, 5.15, 19.2, 0.42);
-    this._addPost(10.2, 9.6, 0.30, 0.85);
-    this._addPost(11.65, 9.0, 0.26, 0.90);
+    // Clean short tapered lane-separator fins behind the ramp posts (separating Center Bank from Twin Ramps)
+    this._addWall(-3.65, -6.8, -4.4, -10.2, 0.62);
+    this._addPost(-4.4, -10.2, 0.28, 0.78);
+    this._addWall(3.65, -6.8, 4.4, -10.2, 0.62);
+    this._addPost(4.4, -10.2, 0.28, 0.78);
 
-    // 5. Backing wall behind Left 4-Target Drop Bank (keeps balls cleanly on playfield)
-    this._addWall(-11.7, -0.8, -10.6, 8.2, 0.62);
-    this._addPost(-11.7, -0.8, 0.28, 0.78);
-    this._addPost(-10.6, 8.2, 0.28, 0.78);
+    // Outer Orbit Inner Guide Fins (guides crisp Left & Right Orbit loops!)
+    this._addWall(-7.45, -6.8, -7.8, -11.4, 0.62);
+    this._addPost(-7.8, -11.4, 0.28, 0.78);
+    this._addWall(7.45, -6.8, 7.8, -11.4, 0.62);
+    this._addPost(7.8, -11.4, 0.28, 0.78);
 
-    // 6. Backing wall behind Right 3-Target Standup Gem Bank
-    this._addWall(11.55, 0.2, 10.8, 7.4, 0.62);
-    this._addPost(11.55, 0.2, 0.28, 0.78);
-    this._addPost(10.8, 7.4, 0.28, 0.78);
+    // 5. Classic Symmetrical Italian Bottom Inlane / Outlane Rails (X = +-9.1)
+    this._addWall(-9.1, 8.6, -9.1, 13.6, 0.52);
+    this._addWall(-9.1, 13.6, -4.55, 16.8, 0.42);
+    this._addPost(-9.1, 8.6, 0.28, 0.85);
+    this._addPost(-10.35, 8.0, 0.24, 0.88);
 
-    // 7. Upper-Right 3rd Flipper Support Guide (feeds right-orbit balls cleanly onto upper mini-flipper!)
-    this._addWall(12.5, -5.2, 10.65, -2.4, 0.52);
-    this._addPost(10.65, -2.4, 0.32, 0.65);
+    this._addWall(9.1, 8.6, 9.1, 13.6, 0.52);
+    this._addWall(9.1, 13.6, 4.55, 16.8, 0.42);
+    this._addPost(9.1, 8.6, 0.28, 0.85);
+    this._addPost(10.35, 8.0, 0.24, 0.88);
 
-    // 8. Right Ramp Entry Guide Posts (wide 3.4-unit inviting gate at x in [6.5, 9.9], z = -8.6)
-    this._addPost(6.35, -8.6, 0.36, 0.80);
-    this._addPost(10.15, -8.6, 0.36, 0.80);
-
-    // 9. Left Spinner Orbit Guide Posts (frames spinner gate at x=-9.6, z=-7.2 cleanly)
-    this._addPost(-11.15, -7.2, 0.32, 0.80);
-    this._addPost(-8.05, -7.2, 0.32, 0.80);
-
-    // 10. Upper Side Deflector Wedges (keeps side walls lively, zero stalling)
-    this._addWall(-12.5, -13.8, -11.4, -11.4, 0.70);
-    this._addWall(-11.4, -11.4, -12.5, -9.6, 0.70);
-
-    this._addWall(12.5, -13.8, 11.4, -11.4, 0.70);
-    this._addWall(11.4, -11.4, 12.5, -9.6, 0.70);
-
-    // 11. Slingshot non-kicker edges (A->B and B->C) + corner rubber posts
+    // 6. Slingshot Non-Kicker Walls (A->B and B->C) + Corner Rubber Posts
     for (const s of TABLE.slingshots) {
       this._addWall(s.a.x, s.a.z, s.b.x, s.b.z, 0.58);
       this._addWall(s.b.x, s.b.z, s.c.x, s.c.z, 0.52);
       this._addPost(s.a.x, s.a.z, 0.28, 0.84);
-      this._addPost(s.b.x, s.b.z, 0.25, 0.74);
+      this._addPost(s.b.x, s.b.z, 0.24, 0.74);
       this._addPost(s.c.x, s.c.z, 0.28, 0.84);
     }
   }
@@ -359,15 +323,12 @@ export class PinballPhysics {
     this.plungerCharge = 0;
 
     for (const b of this.bumpers) { b.flash = 0; b.recoil = 0; }
-    this.whirlBumper.flash = 0; this.whirlBumper.recoil = 0;
-    this.saucer.flash = 0;
-    this.spinner.spinVel = 0; this.spinner.flash = 0;
     for (const s of this.slingshots) { s.flash = 0; }
     for (const d of this.dropTargets) { d.down = false; d.dropAnim = 0; d.flash = 0; }
     for (const st of this.standupTargets) { st.lit = false; st.flash = 0; }
     for (const r of this.rollovers) { r.lit = false; r.flash = 0; }
-    this.kickback.armed = true; this.kickback.flash = 0;
-    this.rampFlash = 0;
+    for (const o of this.orbits) { o.flash = 0; }
+    for (const rc of this.rampCurves) { rc.flash = 0; }
 
     this.spawnBallInShooter(PALETTE.paper);
     this.cb.onReset?.();
@@ -381,13 +342,13 @@ export class PinballPhysics {
       z: TABLE.plungerRestZ - BALL_R - 0.05,
       vx: 0, vy: 0, vz: 0,
       inShooter: true,
-      onRamp: false, rampDist: 0, rampSpeed: 0,
-      inSaucer: false, saucerTimer: 0, saucerCooldown: 0,
+      rampIndex: -1,
+      rampDist: 0,
+      rampSpeed: 0,
       rolloverCooldown: 0,
-      spinnerCooldown: 0,
+      orbitCooldown: 0,
       standupCooldown: 0,
       trailAcc: 0,
-      // Anti-Softlock Watchdog tracking
       stuckTimer: 0,
       lastCheckX: TABLE.shooterCenterX,
       lastCheckZ: TABLE.plungerRestZ - BALL_R - 0.05,
@@ -398,35 +359,39 @@ export class PinballPhysics {
     return ball;
   }
 
-  spawnMultiballFromLock(color) {
+  spawnMultiballFromTop(color, side = -1) {
+    // Launch smoothly from upper orbit exit into playfield!
+    const x = side < 0 ? -9.2 : 9.2;
+    const z = -12.5;
     const ball = {
       id: this.nextBallId++,
-      x: this.saucer.x,
+      x,
       y: BALL_R,
-      z: this.saucer.z,
-      vx: 19.0 + (Math.random() - 0.5) * 5.0,
+      z,
+      vx: -side * (8.5 + Math.random() * 4.0),
       vy: 0,
-      vz: 14.5 + Math.random() * 4.5,
+      vz: 14.0 + Math.random() * 4.0,
       inShooter: false,
-      onRamp: false, rampDist: 0, rampSpeed: 0,
-      inSaucer: false, saucerTimer: 0, saucerCooldown: 1.2,
+      rampIndex: -1,
+      rampDist: 0,
+      rampSpeed: 0,
       rolloverCooldown: 0.4,
-      spinnerCooldown: 0.2,
+      orbitCooldown: 0.6,
       standupCooldown: 0,
       trailAcc: 0,
       stuckTimer: 0,
-      lastCheckX: this.saucer.x,
-      lastCheckZ: this.saucer.z,
+      lastCheckX: x,
+      lastCheckZ: z,
       color,
     };
     this.balls.push(ball);
     this.cb.onBallSpawn?.(ball);
-    this.cb.onSaucerEject?.(ball.x, ball.z, 0.8, 0.6);
+    this.cb.onBumperHit?.(x, z, color, 0.9, -side, 0.5);
     return ball;
   }
 
   hasBallInShooter() {
-    return this.balls.some((b) => b.inShooter && b.z > 15.0);
+    return this.balls.some((b) => b.inShooter && b.z > 13.5);
   }
 
   setFlipper(side, pressed) {
@@ -464,15 +429,14 @@ export class PinballPhysics {
 
   releasePlunger() {
     if (!this.plungerCharging) return;
-    const power = clamp(this.plungerCharge, 0.18, 1.0);
+    const power = clamp(this.plungerCharge, 0.2, 1.0);
     this.plungerCharging = false;
     this.plungerCharge = 0;
 
     let launched = false;
     for (const ball of this.balls) {
-      if (ball.inShooter && ball.z > 15.0) {
-        // Guaranteed strong enough to clear the larger top arch cleanly (v_min ~ 47 -> launch 54..75)
-        ball.vz = -(54.5 + power * 20.5 + (Math.random() - 0.5) * 1.4);
+      if (ball.inShooter && ball.z > 13.5) {
+        ball.vz = -(51.0 + power * 19.0 + (Math.random() - 0.5) * 1.4);
         ball.vx = (Math.random() - 0.5) * 0.35;
         ball.stuckTimer = 0;
         launched = true;
@@ -481,7 +445,7 @@ export class PinballPhysics {
     if (launched) {
       this.started = true;
       if (this.ballSaveTimer <= 0) this.ballSaveTimer = 9.0;
-      SFX.play('plunger_release', power);
+      SFX.play('plunger_release', 0.7 + power * 0.4);
       this.cb.onPlungerRelease?.(TABLE.shooterCenterX, TABLE.plungerRestZ - 0.4, power);
     }
   }
@@ -491,13 +455,13 @@ export class PinballPhysics {
     this.nudgeCooldown = 0.5;
     const nx = dirX !== 0 ? dirX : (Math.random() < 0.5 ? -1 : 1);
     for (const b of this.balls) {
-      if (!b.inShooter && !b.onRamp && !b.inSaucer) {
-        b.vx += nx * 6.0;
-        b.vz -= 4.4;
+      if (!b.inShooter && b.rampIndex < 0) {
+        b.vx += nx * 5.8;
+        b.vz -= 4.2;
         b.stuckTimer = 0;
       }
     }
-    SFX.play('nudge', 0.8);
+    SFX.play('nudge', 0.9);
     this.cb.onNudge?.(nx);
   }
 
@@ -520,6 +484,7 @@ export class PinballPhysics {
   triggerMultiball() {
     if (this.multiballActive) {
       this.addScore(3500, true);
+      SFX.play('multiball', 1.0);
       this.cb.onMultiball?.(true);
       return;
     }
@@ -527,8 +492,8 @@ export class PinballPhysics {
     this.ballSaveTimer = Math.max(this.ballSaveTimer, 11.0);
     this.addScore(2500, true);
     this.multiballQueue.push(
-      { delay: 0.14, color: PALETTE.cyan },
-      { delay: 0.65, color: PALETTE.magenta }
+      { delay: 0.14, color: PALETTE.cyan, side: -1 },
+      { delay: 0.62, color: PALETTE.magenta, side: 1 }
     );
     SFX.play('multiball', 1.0);
     this.cb.onMultiball?.(false);
@@ -537,12 +502,10 @@ export class PinballPhysics {
   step(dt) {
     if (this.gameOver) return;
 
-    // Defensive recovery: never allow zero balls without Game Over
     if (this.balls.length === 0 && this.multiballQueue.length === 0) {
       this.spawnBallInShooter(PALETTE.paper);
     }
 
-    // Timers & visual decay
     if (this.nudgeCooldown > 0) this.nudgeCooldown = Math.max(0, this.nudgeCooldown - dt);
     if (this.ballSaveTimer > 0) this.ballSaveTimer = Math.max(0, this.ballSaveTimer - dt);
     if (this.overdriveTimer > 0) this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
@@ -550,37 +513,11 @@ export class PinballPhysics {
       this.comboTimer -= dt;
       if (this.comboTimer <= 0) this.combo = 0;
     }
-    if (this.rampFlash > 0) this.rampFlash = Math.max(0, this.rampFlash - dt * 2.8);
 
     for (const b of this.bumpers) {
       b.flash = Math.max(0, b.flash - dt * 4.5);
       b.recoil = Math.max(0, b.recoil - dt * 6.5);
     }
-    this.whirlBumper.angle += this.whirlBumper.spinSpeed * dt;
-    this.whirlBumper.flash = Math.max(0, this.whirlBumper.flash - dt * 4.5);
-    this.whirlBumper.recoil = Math.max(0, this.whirlBumper.recoil - dt * 6.5);
-    this.saucer.flash = Math.max(0, this.saucer.flash - dt * 3.5);
-    this.kickback.flash = Math.max(0, this.kickback.flash - dt * 4.0);
-
-    // Spinner kinetic rotation & ticking score + chevron sparks!
-    if (Math.abs(this.spinner.spinVel) > 0.4) {
-      const deltaAngle = this.spinner.spinVel * dt;
-      this.spinner.angle += deltaAngle;
-      this.spinner.turnAcc += Math.abs(deltaAngle);
-      this.spinner.spinVel *= Math.exp(-1.55 * dt);
-      while (this.spinner.turnAcc >= Math.PI) {
-        this.spinner.turnAcc -= Math.PI;
-        this.spinner.flash = 1.0;
-        this.addScore(150, true);
-        this.cb.onSpinnerTick?.(this.spinner.x, this.spinner.z, Math.sign(this.spinner.spinVel) < 0 ? -1 : 1);
-      }
-    } else {
-      this.spinner.spinVel = 0;
-      // Gently settle vertical
-      this.spinner.angle *= Math.exp(-4.0 * dt);
-    }
-    this.spinner.flash = Math.max(0, this.spinner.flash - dt * 5.0);
-
     for (const s of this.slingshots) s.flash = Math.max(0, s.flash - dt * 5.0);
     for (const d of this.dropTargets) {
       d.flash = Math.max(0, d.flash - dt * 4.5);
@@ -588,22 +525,22 @@ export class PinballPhysics {
     }
     for (const st of this.standupTargets) st.flash = Math.max(0, st.flash - dt * 4.5);
     for (const r of this.rollovers) r.flash = Math.max(0, r.flash - dt * 4.0);
+    for (const o of this.orbits) o.flash = Math.max(0, o.flash - dt * 4.0);
+    for (const rc of this.rampCurves) rc.flash = Math.max(0, rc.flash - dt * 2.8);
     for (const f of this.flippers) f.flash = Math.max(0, f.flash - dt * 6.0);
 
     if (this.plungerCharging) {
       this.plungerCharge = clamp(this.plungerCharge + dt * 1.15, 0, 1);
     }
 
-    // Staggered Multiball spawns
     for (let i = this.multiballQueue.length - 1; i >= 0; i--) {
       this.multiballQueue[i].delay -= dt;
       if (this.multiballQueue[i].delay <= 0) {
         const item = this.multiballQueue.splice(i, 1)[0];
-        if (this.balls.length < 3) this.spawnMultiballFromLock(item.color);
+        if (this.balls.length < 3) this.spawnMultiballFromTop(item.color, item.side);
       }
     }
 
-    // Sub-stepped physics loop (12x substeps -> ZERO tunneling!)
     const subDt = dt / SUBSTEPS;
     for (let s = 0; s < SUBSTEPS; s++) {
       this._stepFlippers(subDt);
@@ -611,33 +548,30 @@ export class PinballPhysics {
       this._solveBallToBall();
     }
 
-    // Active Anti-Softlock Watchdog + High-Speed Trail + Drain Handling
     const drained = [];
     for (const b of this.balls) {
-      // Trail ONLY when moving fast or riding ramp (causal, never idle!)
       const spd = Math.hypot(b.vx, b.vz);
-      if (b.onRamp || (!b.inSaucer && spd > 22.0)) {
-        b.trailAcc += dt * (b.onRamp ? 34 : (spd - 19) * 0.85);
+      const onRamp = b.rampIndex >= 0;
+      if (onRamp || spd > 21.0) {
+        b.trailAcc += dt * (onRamp ? 34 : (spd - 18) * 0.85);
         while (b.trailAcc >= 1) {
           b.trailAcc -= 1;
           this.cb.onBallTrail?.(
             b.x, b.y, b.z, b.vx, b.vz,
             b.color === PALETTE.paper ? PALETTE.cyan : b.color,
-            b.onRamp
+            onRamp
           );
         }
       }
 
-      // Bulletproof Anti-Softlock Watchdog:
-      // Any ball NOT sitting in the shooter lane, NOT on the ramp, and NOT in the timed saucer
-      // that fails to move > 0.5 units for > 1.05s gets an automatic clean unjam kick!
-      if (!b.inShooter && !b.onRamp && !b.inSaucer) {
+      // Bulletproof Anti-Softlock Watchdog (ZERO softlocks possible!)
+      if (!b.inShooter && b.rampIndex < 0) {
         const moved = Math.hypot(b.x - b.lastCheckX, b.z - b.lastCheckZ);
-        if (moved < 0.52 && spd < 2.2) {
+        if (moved < 0.50 && spd < 2.2) {
           b.stuckTimer += dt;
-          if (b.stuckTimer > 1.05) {
+          if (b.stuckTimer > 0.95) {
             b.stuckTimer = 0;
-            const kickDirX = Math.abs(b.x) > 1.5 ? -Math.sign(b.x) : (Math.random() < 0.5 ? -1 : 1);
+            const kickDirX = Math.abs(b.x) > 1.2 ? -Math.sign(b.x) : (Math.random() < 0.5 ? -1 : 1);
             b.vx = kickDirX * 11.5;
             b.vz = -14.0;
             this.cb.onUnjam?.(b.x, b.z);
@@ -648,12 +582,8 @@ export class PinballPhysics {
           b.lastCheckZ = b.z;
         }
 
-        // Defensive out-of-bounds clamp (never let a ball leave the cabinet!)
-        if (b.x < TABLE.leftWallX - 1.5 || b.x > TABLE.shooterRightX + 1.5 || b.z < -28.5) {
-          b.x = 0;
-          b.z = -19.5;
-          b.vx = (Math.random() - 0.5) * 8;
-          b.vz = 12;
+        if (b.x < TABLE.leftWallX - 1.5 || b.x > TABLE.shooterRightX + 1.5 || b.z < -26.0) {
+          b.x = 0; b.z = -15.5; b.vx = (Math.random() - 0.5) * 8; b.vz = 12;
         }
       } else {
         b.stuckTimer = 0;
@@ -681,56 +611,31 @@ export class PinballPhysics {
   }
 
   _stepBalls(dt) {
-    const plungerTopZ = TABLE.plungerRestZ + this.plungerCharge * 1.55;
+    const plungerTopZ = TABLE.plungerRestZ + this.plungerCharge * 1.5;
 
     for (const b of this.balls) {
       if (b.rolloverCooldown > 0) b.rolloverCooldown = Math.max(0, b.rolloverCooldown - dt);
-      if (b.spinnerCooldown > 0) b.spinnerCooldown = Math.max(0, b.spinnerCooldown - dt);
+      if (b.orbitCooldown > 0) b.orbitCooldown = Math.max(0, b.orbitCooldown - dt);
       if (b.standupCooldown > 0) b.standupCooldown = Math.max(0, b.standupCooldown - dt);
-      if (b.saucerCooldown > 0) b.saucerCooldown = Math.max(0, b.saucerCooldown - dt);
 
-      // 1. Timed Captive Kickback Saucer (guaranteed eject after 0.42s!)
-      if (b.inSaucer) {
-        b.saucerTimer -= dt;
-        b.x += (this.saucer.x - b.x) * Math.min(1, dt * 16);
-        b.z += (this.saucer.z - b.z) * Math.min(1, dt * 16);
-        b.y = BALL_R * 0.72;
-        this.saucer.flash = 0.7;
-        if (Math.random() < dt * 16) {
-          this.cb.onSaucerCharge?.(this.saucer.x, this.saucer.z);
-        }
-        if (b.saucerTimer <= 0) {
-          b.inSaucer = false;
-          b.saucerCooldown = 1.15;
-          b.y = BALL_R;
-          const ang = 0.42 + (Math.random() - 0.5) * 0.35; // Fires cleanly toward center pop bumpers!
-          const ejectSpd = 35.0;
-          b.vx = Math.cos(ang) * ejectSpd;
-          b.vz = Math.sin(ang) * ejectSpd;
-          this.saucer.flash = 1.0;
-          this.addScore(1200, true);
-          this.cb.onSaucerEject?.(this.saucer.x, this.saucer.z, Math.cos(ang), Math.sin(ang));
-        }
-        continue;
-      }
-
-      // 2. Elevated 3D Geometric Cross-Ramp traversal
-      if (b.onRamp) {
+      // 1. Twin Elevated Cyan Wireform Habitrail Ramps!
+      if (b.rampIndex >= 0) {
+        const rc = this.rampCurves[b.rampIndex];
         b.rampDist += b.rampSpeed * dt;
-        const u = clamp(b.rampDist / this.rampLength, 0, 1);
-        const pt = this.rampCurve.getPointAt(u);
+        const u = clamp(b.rampDist / rc.length, 0, 1);
+        const pt = rc.curve.getPointAt(u);
         b.x = pt.x; b.y = pt.y; b.z = pt.z;
         if (u >= 1.0) {
-          b.onRamp = false;
+          b.rampIndex = -1;
           b.y = BALL_R;
-          b.vx = 0.2;
-          b.vz = 15.5;
+          b.vx = rc.exitVx;
+          b.vz = rc.exitVz;
           this.cb.onRampComplete?.(b.x, b.z);
         }
         continue;
       }
 
-      // 3. Normal 2D table gravity + light rolling drag
+      // 2. Gravity + Light Friction
       b.vz += GRAVITY_Z * dt;
       b.vx *= 1 - 0.04 * dt;
       b.vz *= 1 - 0.04 * dt;
@@ -748,69 +653,52 @@ export class PinballPhysics {
 
       if (b.inShooter && b.x < TABLE.rightWallX - 0.2) b.inShooter = false;
 
-      // Plunger floor support in shooter lane
       if (b.inShooter && b.x > TABLE.shooterLeftX - 0.1 && b.z + BALL_R > plungerTopZ) {
         b.z = plungerTopZ - BALL_R;
         if (b.vz > 0) b.vz = -b.vz * 0.14;
       }
 
-      // 4. Elevated Ramp Entry Gate (x in [6.5, 9.9], crossing z = -8.6 upward)
-      if (!b.inShooter && b.x > 6.55 && b.x < 9.95 && prevZ >= -8.6 && b.z < -8.6 && b.vz < -9.5) {
-        b.onRamp = true;
-        b.rampDist = 0;
-        b.rampSpeed = clamp(Math.abs(b.vz) * 1.12, 29.0, 38.0);
-        this.rampsCleared += 1;
-        this.rampLockCount += 1;
-        this.rampFlash = 1.0;
-        this.addScore(1500, true);
-        SFX.play('ramp_enter', 1.0);
-        this.cb.onRampEnter?.(b.x, b.z);
-        if (this.rampLockCount >= 2) {
-          this.rampLockCount = 0;
-          this.triggerMultiball();
+      // 3. Check Twin Ramp Entry Gates (Left Ramp & Right Ramp!)
+      if (!b.inShooter && b.vz < -8.5) {
+        let entered = false;
+        for (let ri = 0; ri < this.rampCurves.length; ri++) {
+          const rc = this.rampCurves[ri];
+          if (b.x > rc.entryXMin && b.x < rc.entryXMax && prevZ >= rc.entryZ && b.z < rc.entryZ) {
+            b.rampIndex = ri;
+            b.rampDist = 0;
+            b.rampSpeed = clamp(Math.abs(b.vz) * 1.12, 28.0, 38.0);
+            rc.flash = 1.0;
+            this.rampsCleared += 1;
+            this.rampLockCount += 1;
+            this.addScore(1500, true);
+            SFX.play('ramp_enter', 1.0);
+            this.cb.onRampEnter?.(b.x, b.z);
+            if (this.rampLockCount >= 3) {
+              this.rampLockCount = 0;
+              this.triggerMultiball();
+            }
+            entered = true;
+            break;
+          }
         }
-        continue;
+        if (entered) continue;
       }
 
-      // 5. Left Orbit Spinner Gate (x in [-10.95, -8.25], crossing z = -7.2)
-      if (
-        !b.inShooter &&
-        b.spinnerCooldown <= 0 &&
-        b.x > this.spinner.x - this.spinner.halfW &&
-        b.x < this.spinner.x + this.spinner.halfW &&
-        ((prevZ >= this.spinner.z && b.z < this.spinner.z) || (prevZ <= this.spinner.z && b.z > this.spinner.z))
-      ) {
-        b.spinnerCooldown = 0.22;
-        const spinImpulse = clamp(Math.abs(b.vz) * 1.45, 16, 48);
-        this.spinner.spinVel = (b.vz < 0 ? -1 : 1) * spinImpulse;
-        this.spinner.flash = 1.0;
-        this.cb.onSpinnerTick?.(this.spinner.x, this.spinner.z, b.vz < 0 ? -1 : 1);
-      }
-
-      // 6. Upper-Left Kickback Saucer Capture
-      if (!b.inShooter && b.saucerCooldown <= 0) {
-        const dSaucer = Math.hypot(b.x - this.saucer.x, b.z - this.saucer.z);
-        if (dSaucer < this.saucer.r * 0.85) {
-          b.inSaucer = true;
-          b.saucerTimer = 0.42;
-          b.vx = 0; b.vz = 0;
-          this.saucer.flash = 1.0;
-          this.cb.onSaucerCharge?.(this.saucer.x, this.saucer.z);
-          continue;
+      // 4. Twin Outer Orbit Loop Triggers (Left & Right Orbits!)
+      if (!b.inShooter && b.orbitCooldown <= 0 && b.vz < -6.0) {
+        for (const o of this.orbits) {
+          if (Math.hypot(b.x - o.x, b.z - o.z) < o.r) {
+            b.orbitCooldown = 0.85;
+            o.flash = 1.0;
+            this.addScore(750, true);
+            SFX.play('rollover', 0.9);
+            this.cb.onOrbitShot?.(o.x, o.z, o.side);
+            break;
+          }
         }
       }
 
-      // 7. Left Outlane Kickback Save Piston!
-      if (this.kickback.armed && !b.inShooter && b.x < -10.25 && b.z > this.kickback.z - 0.6 && b.z < this.kickback.z + 1.2 && b.vz > 0) {
-        this.kickback.armed = false;
-        this.kickback.flash = 1.0;
-        b.vz = -38.0;
-        b.vx = 2.0;
-        this.addScore(500, true);
-        this.cb.onKickback?.(this.kickback.x, this.kickback.z);
-      }
-
-      // 8. Static Walls
+      // 5. Static Walls
       for (const w of this.walls) {
         const cp = closestPointOnSegment(b.x, b.z, w.x1, w.z1, w.x2, w.z2);
         const dx = b.x - cp.x;
@@ -838,7 +726,7 @@ export class PinballPhysics {
         }
       }
 
-      // 9. Circular Rubber Posts
+      // 6. Rubber Posts
       for (const p of this.posts) {
         const dx = b.x - p.x;
         const dz = b.z - p.z;
@@ -858,7 +746,7 @@ export class PinballPhysics {
         }
       }
 
-      // 10. 4 Pop-Bumper Cylinders
+      // 7. Upper-Center 3 Jet Bumpers
       for (const bm of this.bumpers) {
         const dx = b.x - bm.x;
         const dz = b.z - bm.z;
@@ -879,40 +767,12 @@ export class PinballPhysics {
           bm.recoil = 1.0;
           this.bumpersHit += 1;
           this.addScore(bm.score, true);
-          SFX.play('bumper', 1.0);
+          SFX.play(bm.id === 2 ? 'bumper' : 'bumper_alt', 1.0);
           this.cb.onBumperHit?.(bm.x, bm.z, bm.color, 1.0, nx, nz);
         }
       }
 
-      // 11. Center Rotating Whirl-Prism Kinetic Bumper!
-      {
-        const wb = this.whirlBumper;
-        const dx = b.x - wb.x;
-        const dz = b.z - wb.z;
-        const minD = BALL_R + wb.r;
-        const distSq = dx * dx + dz * dz;
-        if (distSq < minD * minD && distSq > 1e-10) {
-          const dist = Math.sqrt(distSq);
-          const nx = dx / dist;
-          const nz = dz / dist;
-          b.x = wb.x + nx * (minD + 0.02);
-          b.z = wb.z + nz * (minD + 0.02);
-
-          // Radial kick + tangential whirl deflection from rotating prism!
-          const tx = -nz;
-          const tz = nx;
-          b.vx = nx * wb.kick + tx * 8.5;
-          b.vz = nz * wb.kick + tz * 8.5;
-
-          wb.flash = 1.0;
-          wb.recoil = 1.0;
-          this.bumpersHit += 1;
-          this.addScore(450, true);
-          this.cb.onWhirlHit?.(wb.x, wb.z, nx, nz);
-        }
-      }
-
-      // 12. Slingshot Triangles (Active Hypotenuse Kickers A->C)
+      // 8. Twin Slingshot Triangles
       for (const sl of this.slingshots) {
         const cp = closestPointOnSegment(b.x, b.z, sl.a.x, sl.a.z, sl.c.x, sl.c.z);
         const dx = b.x - cp.x;
@@ -928,8 +788,8 @@ export class PinballPhysics {
           const inward = (sl.side < 0 && nx > 0.25) || (sl.side > 0 && nx < -0.25);
           const vn = b.vx * nx + b.vz * nz;
           if (inward && vn < -1.5) {
-            b.vx = nx * sl.kick + (Math.random() - 0.5) * 2.5;
-            b.vz = nz * sl.kick - 5.0;
+            b.vx = nx * sl.kick + (Math.random() - 0.5) * 2.4;
+            b.vz = nz * sl.kick - 4.8;
             sl.flash = 1.0;
             this.addScore(250, true);
             SFX.play('slingshot', 1.0);
@@ -941,7 +801,7 @@ export class PinballPhysics {
         }
       }
 
-      // 13. Left 4-Target Geometric Drop Bank
+      // 9. Center 3-Drop-Target Bank (clearing all 3 opens Jet Bumper highway + launches MULTIBALL!)
       for (const d of this.dropTargets) {
         if (d.down) continue;
         const tx = Math.sin(d.angle);
@@ -959,12 +819,13 @@ export class PinballPhysics {
           b.z += nz * (minD - dist + 0.02);
           const vn = b.vx * nx + b.vz * nz;
           if (vn < 0) {
-            b.vx -= 1.82 * vn * nx;
-            b.vz -= 1.82 * vn * nz;
+            b.vx -= 1.78 * vn * nx;
+            b.vz -= 1.78 * vn * nz;
           }
           d.down = true;
           d.flash = 1.0;
           this.addScore(750, true);
+          SFX.play('drop_target', 1.0);
           this.cb.onDropTargetHit?.(d.x, d.z, nx, nz, d.color);
           if (this.dropTargets.every((t) => t.down)) {
             this.triggerMultiball();
@@ -972,14 +833,14 @@ export class PinballPhysics {
         }
       }
 
-      // 14. Right 3-Target Standup Geometric Gem Bank
+      // 10. Twin Side 3-Standup Target Banks (clear either bank -> 2X OVERDRIVE!)
       for (const st of this.standupTargets) {
         const tx = Math.sin(st.angle);
         const tz = Math.cos(st.angle);
         const cp = closestPointOnSegment(b.x, b.z, st.x - tx * st.halfLen, st.z - tz * st.halfLen, st.x + tx * st.halfLen, st.z + tz * st.halfLen);
         const dx = b.x - cp.x;
         const dz = b.z - cp.z;
-        const minD = BALL_R + 0.30;
+        const minD = BALL_R + 0.28;
         const distSq = dx * dx + dz * dz;
         if (distSq < minD * minD && distSq > 1e-10) {
           const dist = Math.sqrt(distSq);
@@ -989,40 +850,44 @@ export class PinballPhysics {
           b.z += nz * (minD - dist + 0.02);
           const vn = b.vx * nx + b.vz * nz;
           if (vn < 0) {
-            b.vx -= 1.85 * vn * nx;
-            b.vz -= 1.85 * vn * nz;
+            b.vx -= 1.82 * vn * nx;
+            b.vz -= 1.82 * vn * nz;
           }
           if (b.standupCooldown <= 0) {
             b.standupCooldown = 0.16;
             st.lit = true;
             st.flash = 1.0;
-            this.addScore(600, true);
+            this.addScore(550, true);
+            SFX.play('drop_target', 0.85);
             this.cb.onStandupHit?.(st.x, st.z, nx, nz, st.color);
-            if (this.standupTargets.every((g) => g.lit)) {
-              for (const g of this.standupTargets) { g.lit = false; g.flash = 1.0; }
+
+            const bankTargets = this.standupTargets.filter((g) => g.bank === st.bank);
+            if (bankTargets.every((g) => g.lit)) {
+              for (const g of bankTargets) { g.lit = false; g.flash = 1.0; }
               this.overdriveTimer = 15.0;
-              this.kickback.armed = true;
-              this.kickback.flash = 1.0;
               this.addScore(1500, true);
+              SFX.play('multiball', 0.8);
               this.cb.onOverdriveStart?.();
             }
           }
         }
       }
 
-      // 15. 4 Upper Rollover Sensors (C, M, Y, K -> Multiplier Up!)
+      // 11. Upper 3 Rollovers (C, M, Y -> Multiplier Up!)
       if (b.rolloverCooldown <= 0) {
         for (const r of this.rollovers) {
-          if (Math.hypot(b.x - r.x, b.z - r.z) < 0.92) {
+          if (Math.hypot(b.x - r.x, b.z - r.z) < 0.90) {
             b.rolloverCooldown = 0.35;
             r.lit = true;
             r.flash = 1.0;
             this.addScore(300, true);
+            SFX.play('rollover', 0.85);
             this.cb.onRolloverHit?.(r.x, r.z, r.color);
             if (this.rollovers.every((ro) => ro.lit)) {
               this.multiplier = Math.min(8, this.multiplier + 1);
               this.addScore(1200, true);
               for (const ro of this.rollovers) { ro.lit = false; ro.flash = 1.0; }
+              SFX.play('multiball', 0.75);
               this.cb.onMultiplierUp?.(this.multiplier);
             }
             break;
@@ -1030,7 +895,7 @@ export class PinballPhysics {
         }
       }
 
-      // 16. 3 Flippers (Dual Main + Upper-Right Mini-Flipper — Tapered Swept Capsule!)
+      // 12. Dual Symmetrical Bottom Flippers (Swept Tapered Capsule)
       for (const f of this.flippers) {
         const tipX = f.px + Math.cos(f.angle) * f.len;
         const tipZ = f.pz + Math.sin(f.angle) * f.len;
@@ -1052,9 +917,7 @@ export class PinballPhysics {
           const rz = cp.z - f.pz;
           const fvx = -f.omega * rz;
           const fvz = f.omega * rx;
-          const rvx = b.vx - fvx;
-          const rvz = b.vz - fvz;
-          const rvn = rvx * nx + rvz * nz;
+          const rvn = (b.vx - fvx) * nx + (b.vz - fvz) * nz;
 
           if (rvn < 0) {
             const swingingUp = (f.side < 0 && f.omega < -1.0) || (f.side > 0 && f.omega > 1.0);
@@ -1063,11 +926,10 @@ export class PinballPhysics {
             b.vz -= (1 + restit) * rvn * nz;
             if (swingingUp) {
               const lever = 0.50 + 0.78 * cp.t;
-              const boost = f.isUpper ? 0.85 : 1.0;
-              b.vx += nx * 10.0 * lever * boost;
-              b.vz += nz * 14.5 * lever * boost;
+              b.vx += nx * 9.5 * lever;
+              b.vz += nz * 14.0 * lever;
               f.flash = 1.0;
-              SFX.play('flipper_hit', lever);
+              SFX.play('flipper_hit', 0.6 + lever * 0.45);
               this.cb.onFlipperHit?.(cp.x, cp.z, b.vx, b.vz);
             }
           }
@@ -1083,10 +945,10 @@ export class PinballPhysics {
     const minDSq = minD * minD;
     for (let i = 0; i < n; i++) {
       const a = this.balls[i];
-      if (a.onRamp || a.inSaucer) continue;
+      if (a.rampIndex >= 0) continue;
       for (let j = i + 1; j < n; j++) {
         const b = this.balls[j];
-        if (b.onRamp || b.inSaucer) continue;
+        if (b.rampIndex >= 0) continue;
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const distSq = dx * dx + dz * dz;
@@ -1102,6 +964,7 @@ export class PinballPhysics {
             const imp = -0.92 * vn;
             a.vx -= imp * nx; a.vz -= imp * nz;
             b.vx += imp * nx; b.vz += imp * nz;
+            SFX.play('ball_clack', 0.8);
             this.cb.onBallClack?.((a.x + b.x) * 0.5, (a.z + b.z) * 0.5);
           }
         }
@@ -1116,7 +979,8 @@ export class PinballPhysics {
 
     if (this.ballSaveTimer > 0 && this.balls.length === 0) {
       const saved = this.spawnBallInShooter(ball.color);
-      saved.vz = -62.0;
+      saved.vz = -58.0;
+      SFX.play('plunger_release', 0.9);
       this.cb.onBallSaved?.();
       return;
     }
@@ -1132,7 +996,7 @@ export class PinballPhysics {
       this.combo = 0;
       this.comboTimer = 0;
       this.overdriveTimer = 0;
-      this.kickback.armed = true;
+      SFX.play('drain', 1.0);
       this.cb.onBallDrain?.(this.ballsLeft);
 
       if (this.ballsLeft <= 0) {

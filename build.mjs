@@ -382,9 +382,15 @@ async function build() {
         top: calc(8px + env(safe-area-inset-top, 0px));
         left: calc(8px + env(safe-area-inset-left, 0px));
         right: calc(8px + env(safe-area-inset-right, 0px));
+        gap: 5px;
       }
-      .comic-box { padding: 5px 9px; border-width: 2.5px; box-shadow: 3px 3px 0 #0D0D14; }
-      .comic-btn { padding: 6px 9px; border-width: 2.5px; box-shadow: 3px 3px 0 #0D0D14; font-size: 11px; }
+      .hud-group { gap: 5px; flex-wrap: nowrap; }
+      .comic-box { padding: 5px 7px; border-width: 2.5px; box-shadow: 3px 3px 0 #0D0D14; }
+      .score-value { font-size: 17px; }
+      .pill-mult { font-size: 12px; padding: 6px 7px; }
+      .balls-card { gap: 4px; padding: 6px 7px; }
+      .ball-pip { width: 10px; height: 10px; border-width: 2px; }
+      .comic-btn { padding: 6px 7px; border-width: 2.5px; box-shadow: 3px 3px 0 #0D0D14; font-size: 10px; letter-spacing: 0.03em; white-space: nowrap; }
       .score-best { display: none; }
     }
 
@@ -424,6 +430,7 @@ async function build() {
 
     <div class="hud-group">
       <div id="hud-balls" class="comic-box balls-card" aria-label="Balls remaining"></div>
+      <button id="sfx-btn" class="comic-btn" type="button">SFX: ON</button>
       <button id="cam-btn" class="comic-btn" type="button">CAM: DYN</button>
       <button id="reset-btn" class="comic-btn" type="button">RESET</button>
     </div>

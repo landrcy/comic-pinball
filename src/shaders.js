@@ -1,32 +1,27 @@
 import * as THREE from 'three';
 
-// Classic Pop-Art CMYK Palette
+// Cohesive Pop-Art CMYK Comic Palette
 export const PALETTE = {
   ink: 0x0d0d14,
-  paper: 0xfffdf5,
-  cream: 0xf6f1e1,
+  paper: 0xfaf6ea,
+  metal: 0xe6e1d3,
+  slate: 0x222838,
   cyan: 0x00d4ff,
-  cyanDeep: 0x0088cc,
   magenta: 0xff006e,
-  magentaDeep: 0xb5004d,
   yellow: 0xffe600,
-  yellowDeep: 0xe6a800,
   crimson: 0xff1e38,
-  crimsonDeep: 0xb00e22,
-  slate: 0x1d2230,
 };
 
-// Shared global shader uniforms updated every frame
 export const SHARED_UNIFORMS = {
   uTime: { value: 0 },
   uBoilFps: { value: 11.0 },
   uGlobalBoilBoost: { value: 1.0 },
-  uLightDir: { value: new THREE.Vector3(0.45, 0.85, 0.35).normalize() },
+  uLightDir: { value: new THREE.Vector3(0.42, 0.88, 0.32).normalize() },
   uResolution: { value: new THREE.Vector2(1280, 800) },
 };
 
 /**
- * Custom Pop-Art CMYK Comic Cel + Screen-Space Ben-Day Halftone + Fresnel Ink Shader.
+ * Pop-Art CMYK Comic Cel + Rotated Screen-Space Ben-Day Halftone + Fresnel Ink Shader.
  */
 export function createComicMaterial({
   color = PALETTE.paper,
@@ -42,9 +37,7 @@ export function createComicMaterial({
   doubleSided = false,
 } = {}) {
   const baseCol = new THREE.Color(color);
-  const shCol = shadowColor
-    ? new THREE.Color(shadowColor)
-    : baseCol.clone().multiplyScalar(0.68);
+  const shCol = shadowColor ? new THREE.Color(shadowColor) : baseCol.clone().multiplyScalar(0.70);
   const dCol = new THREE.Color(dotColor);
 
   return new THREE.ShaderMaterial({
@@ -90,9 +83,7 @@ export function createComicMaterial({
           float frame = floor(uTime * uBoilFps);
           vec3 qPos = floor(position * 6.0 + 0.5);
           float h1 = hash31(qPos + vec3(frame * 1.37, frame * 2.13, frame * 0.71)) * 2.0 - 1.0;
-          float h2 = hash31(qPos + vec3(frame * 2.91, frame * 0.53, frame * 1.97)) * 2.0 - 1.0;
           pos += normal * (h1 * uBoilAmp * uGlobalBoilBoost);
-          pos.y += h2 * uBoilAmp * 0.5 * uGlobalBoilBoost;
         }
         vec4 worldPos = modelMatrix * vec4(pos, 1.0);
         vWorldPos = worldPos.xyz;
@@ -138,7 +129,7 @@ export function createComicMaterial({
         if (uHasMap > 0.5) {
           vec4 tex = texture2D(uMap, vUv);
           albedo *= tex.rgb;
-          shadowCol = albedo * 0.76;
+          shadowCol = albedo * 0.78;
         }
 
         float NdotL = dot(N, L);
@@ -146,7 +137,7 @@ export function createComicMaterial({
         float hiBand = smoothstep(0.76, 0.81, NdotL);
 
         vec3 col = mix(shadowCol, albedo, litBand);
-        col = mix(col, min(albedo * 1.16 + vec3(0.08), vec3(1.0)), hiBand * 0.55);
+        col = mix(col, min(albedo * 1.15 + vec3(0.08), vec3(1.0)), hiBand * 0.52);
 
         float shadowCoverage = clamp((0.44 - NdotL) * 1.05, 0.0, 0.88);
         if (shadowCoverage > 0.02 && uHalftoneStrength > 0.01) {
@@ -156,12 +147,10 @@ export function createComicMaterial({
 
         vec3 H = normalize(L + V);
         float spec = pow(max(dot(N, H), 0.0), 24.0);
-        float specBand = step(0.48, spec);
-        col = mix(col, vec3(1.0, 0.995, 0.96), specBand * uSpecStrength);
+        col = mix(col, vec3(1.0, 0.995, 0.96), step(0.48, spec) * uSpecStrength);
 
         float fresnel = 1.0 - max(dot(N, V), 0.0);
-        float inkRim = smoothstep(0.68, 0.77, fresnel) * uRimStrength;
-        col = mix(col, vec3(0.05, 0.05, 0.08), inkRim);
+        col = mix(col, vec3(0.05, 0.05, 0.08), smoothstep(0.68, 0.77, fresnel) * uRimStrength);
 
         col += albedo * uEmissive;
         if (uFlash > 0.01) {
@@ -176,11 +165,11 @@ export function createComicMaterial({
 }
 
 /**
- * Hand-drawn 11fps "Line Boil" Inverted-Hull Ink Outline Shader.
+ * 11fps Hand-Drawn "Line Boil" Inverted-Hull Ink Outline Shader.
  */
 export function createBoilOutlineMaterial({
-  thickness = 0.095,
-  boilAmp = 0.048,
+  thickness = 0.09,
+  boilAmp = 0.044,
   color = PALETTE.ink,
 } = {}) {
   return new THREE.ShaderMaterial({
@@ -230,33 +219,27 @@ export function createBoilOutlineMaterial({
         gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);
       }
     `,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uColor;
-      void main() {
-        gl_FragColor = vec4(uColor, 1.0);
-      }
-    `,
+    fragmentShader: `uniform vec3 uColor; void main() { gl_FragColor = vec4(uColor, 1.0); }`,
   });
 }
 
 export function createComicMesh(geometry, materialOpts = {}, outlineOpts = {}) {
   const mat = createComicMaterial(materialOpts);
   const mesh = new THREE.Mesh(geometry, mat);
-
   const outlineMat = createBoilOutlineMaterial(outlineOpts);
   const outline = new THREE.Mesh(geometry, outlineMat);
   outline.renderOrder = -1;
   mesh.add(outline);
-
   mesh.userData.comicMat = mat;
   mesh.userData.outlineMat = outlineMat;
   return mesh;
 }
 
 /**
- * Generates a crisp 1024x2048 Pop-Art CMYK Geometric Playfield Texture for the expanded board:
- * X in [-13.5, +15.5] (width = 29.0, center X = +1.0)
- * Z in [-28.5, +25.5] (length = 54.0, center Z = -1.5)
+ * Clean, Iconic Classic Arcade Williams Fan-Layout Playfield Texture (1024x2048).
+ * Maps X in [-12.0, +14.0] (w = 26.0, center X = +1.0)
+ *      Z in [-25.5, +22.5] (len = 48.0, center Z = -1.5)
+ * Uncluttered stark comic paper center with classic 5-shot fan arrow arc + subtle Ben-Day accents!
  */
 export function createPlayfieldTexture() {
   const W = 1024;
@@ -266,36 +249,35 @@ export function createPlayfieldTexture() {
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  const tx = (x) => ((x + 13.5) / 29.0) * W;
-  const tz = (z) => ((z + 28.5) / 54.0) * H;
-  const scX = W / 29.0;
-  const scZ = H / 54.0;
-  const sc = (scX + scZ) * 0.5;
+  const tx = (x) => ((x + 12.0) / 26.0) * W;
+  const tz = (z) => ((z + 25.5) / 48.0) * H;
+  const scX = W / 26.0;
+  const scZ = H / 48.0;
 
-  // 1. Base Stark Comic Paper White
-  ctx.fillStyle = '#FFFDF5';
+  // 1. Clean Stark Warm Comic Paper Base (high contrast for pinball readability!)
+  ctx.fillStyle = '#FAF6EA';
   ctx.fillRect(0, 0, W, H);
 
-  // 2. Ben-Day halftone radial zones across the spacious playfield
-  const drawHalftoneBand = (cx, cz, maxR, color, step = 18, maxDot = 6.2) => {
+  // 2. Subtle Ben-Day halftone shading ONLY in the upper jet-bumper nest & lower drain apron
+  const drawHalftone = (cx, cz, maxR, color, step = 18, maxDot = 5.4) => {
     ctx.fillStyle = color;
     const px = tx(cx);
     const pz = tz(cz);
-    const pr = maxR * sc;
+    const pr = maxR * scX;
     const x0 = Math.max(0, Math.floor((px - pr) / step) * step);
     const x1 = Math.min(W, Math.ceil((px + pr) / step) * step);
     const y0 = Math.max(0, Math.floor((pz - pr) / step) * step);
     const y1 = Math.min(H, Math.ceil((pz + pr) / step) * step);
     for (let y = y0; y <= y1; y += step) {
-      const rowShift = ((y / step) % 2) * (step * 0.5);
+      const shift = ((y / step) % 2) * (step * 0.5);
       for (let x = x0; x <= x1; x += step) {
-        const d = Math.hypot(x + rowShift - px, y - pz);
+        const d = Math.hypot(x + shift - px, y - pz);
         if (d < pr) {
           const t = 1 - d / pr;
           const r = maxDot * t * t;
           if (r > 0.7) {
             ctx.beginPath();
-            ctx.arc(x + rowShift, y, r, 0, Math.PI * 2);
+            ctx.arc(x + shift, y, r, 0, Math.PI * 2);
             ctx.fill();
           }
         }
@@ -303,26 +285,22 @@ export function createPlayfieldTexture() {
     }
   };
 
-  drawHalftoneBand(-4.6, -12.6, 6.2, 'rgba(0, 212, 255, 0.26)', 16, 5.8);
-  drawHalftoneBand(4.6, -12.6, 6.2, 'rgba(255, 0, 110, 0.24)', 16, 5.8);
-  drawHalftoneBand(0.0, -7.2, 6.0, 'rgba(255, 220, 0, 0.34)', 16, 6.0);
-  drawHalftoneBand(0.0, -17.0, 5.8, 'rgba(255, 30, 56, 0.24)', 16, 5.8);
-  drawHalftoneBand(-8.4, -15.5, 4.8, 'rgba(0, 212, 255, 0.28)', 15, 5.6);
-  drawHalftoneBand(0.0, 1.8, 7.2, 'rgba(255, 230, 0, 0.20)', 18, 5.4);
-  drawHalftoneBand(0.0, 14.5, 8.2, 'rgba(0, 212, 255, 0.14)', 18, 5.0);
-  drawHalftoneBand(0.0, 21.5, 6.5, 'rgba(255, 30, 56, 0.20)', 16, 5.4);
+  drawHalftone(0.0, -14.8, 7.6, 'rgba(255, 30, 56, 0.16)', 18, 5.2);
+  drawHalftone(0.0, 4.5, 8.2, 'rgba(0, 212, 255, 0.10)', 20, 4.5);
+  drawHalftone(0.0, 19.2, 6.2, 'rgba(255, 30, 56, 0.16)', 18, 5.0);
 
-  // 3. Center Whirl-Prism Sunburst + Geometric Medallion at (0, 1.8)
+  // 3. Classic Williams Center Playfield Graphic Crest (flat, uncluttered, wide-open center!)
   ctx.save();
-  ctx.translate(tx(0), tz(1.8));
-  for (let i = 0; i < 16; i++) {
-    const a0 = (i / 16) * Math.PI * 2;
-    const a1 = ((i + 0.45) / 16) * Math.PI * 2;
+  ctx.translate(tx(0), tz(5.2));
+  // Subtle pop-art sunburst circle
+  for (let i = 0; i < 12; i++) {
+    const a0 = (i / 12) * Math.PI * 2;
+    const a1 = ((i + 0.4) / 12) * Math.PI * 2;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.arc(0, 0, 5.4 * sc, a0, a1);
+    ctx.arc(0, 0, 5.8 * scX, a0, a1);
     ctx.closePath();
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 230, 0, 0.24)' : 'rgba(0, 212, 255, 0.12)';
+    ctx.fillStyle = 'rgba(255, 230, 0, 0.16)';
     ctx.fill();
   }
   ctx.restore();
@@ -341,125 +319,105 @@ export function createPlayfieldTexture() {
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineW; ctx.stroke(); }
   };
 
-  drawPoly(0, 1.8, 3.6, 8, Math.PI / 8, '#FFFDF5', '#0D0D14', 7);
-  drawPoly(0, 1.8, 2.8, 8, Math.PI / 8, '#00D4FF', '#0D0D14', 6);
-  drawPoly(0, 1.8, 2.0, 4, 0, '#FFE600', '#0D0D14', 6);
-  drawPoly(0, 1.8, 1.1, 4, Math.PI / 4, '#FF006E', '#0D0D14', 5);
+  // Classic crisp center shield medallion (flat floor artwork — ball glides right over it!)
+  drawPoly(0, 5.2, 3.6, 8, Math.PI / 8, '#FAF6EA', '#0D0D14', 7);
+  drawPoly(0, 5.2, 2.75, 8, Math.PI / 8, '#00D4FF', '#0D0D14', 5);
+  drawPoly(0, 5.2, 1.85, 4, 0, '#FFE600', '#0D0D14', 5);
+  drawPoly(0, 5.2, 0.9, 4, Math.PI / 4, '#FF1E38', '#0D0D14', 5);
 
-  // 4. Lower Center Geometric Target Ring (above flippers, spacious clean sightline)
-  drawPoly(0, 10.6, 2.5, 6, Math.PI / 6, '#FFFDF5', '#0D0D14', 6);
-  drawPoly(0, 10.6, 1.7, 6, Math.PI / 6, '#FFE600', '#0D0D14', 5);
-  drawPoly(0, 10.6, 0.85, 3, -Math.PI / 2, '#FF006E', '#0D0D14', 5);
-
-  // 5. Pop-Bumper Dashed Target Rings (4 spaced bumpers)
-  const bumperWells = [
-    { x: -4.6, z: -12.6, col: '#00D4FF' },
-    { x: 4.6, z: -12.6, col: '#FF006E' },
-    { x: 0.0, z: -7.2, col: '#FFE600' },
-    { x: 0.0, z: -17.0, col: '#FF1E38' },
-  ];
-  for (const b of bumperWells) {
-    ctx.beginPath();
-    ctx.ellipse(tx(b.x), tz(b.z), 2.35 * scX, 2.35 * scZ, 0, 0, Math.PI * 2);
-    ctx.fillStyle = b.col;
-    ctx.globalAlpha = 0.2;
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = '#0D0D14';
-    ctx.lineWidth = 5;
-    ctx.setLineDash([14, 10]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-
-  // Kickback Saucer Target Ring at (-8.4, -15.5)
-  drawPoly(-8.4, -15.5, 2.1, 6, 0, 'rgba(0,212,255,0.28)', '#0D0D14', 6);
-
-  // 6. Bold Geometric Chevrons pointing to Major Shot Lanes (Spinner, Ramp, Drop Bank, Standup Gems)
-  const drawChevron = (cx, cz, angle, size, fill) => {
+  // 4. CLASSIC WILLIAMS 5-SHOT FAN INSERT ARROWS (radiating cleanly toward all 5 major shots!)
+  const drawShotArrow = (cx, cz, angle, size, fill) => {
     ctx.save();
     ctx.translate(tx(cx), tz(cz));
     ctx.rotate(angle);
     const sx = size * scX;
     const sy = size * scZ;
     ctx.beginPath();
-    ctx.moveTo(0, -sy * 0.9);
-    ctx.lineTo(sx * 0.85, sy * 0.45);
-    ctx.lineTo(0, sy * 0.05);
-    ctx.lineTo(-sx * 0.85, sy * 0.45);
+    ctx.moveTo(0, -sy * 1.15);
+    ctx.lineTo(sx * 0.78, sy * 0.65);
+    ctx.lineTo(0, sy * 0.25);
+    ctx.lineTo(-sx * 0.78, sy * 0.65);
     ctx.closePath();
     ctx.fillStyle = fill;
     ctx.fill();
     ctx.strokeStyle = '#0D0D14';
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 6;
+    ctx.lineJoin = 'miter';
     ctx.stroke();
     ctx.restore();
   };
 
-  // Right Ramp entry chevrons (pointing up-right to x=8.2, z=-8.6)
-  drawChevron(5.8, -0.5, 0.22, 1.1, '#FFE600');
-  drawChevron(6.4, -3.0, 0.22, 1.1, '#FF1E38');
-  drawChevron(7.0, -5.5, 0.22, 1.1, '#00D4FF');
+  // Shot 1: Far-Left Orbit
+  drawShotArrow(-7.8, -1.6, -0.34, 1.15, '#FF006E');
+  drawShotArrow(-8.6, -4.4, -0.22, 1.0, '#FFE600');
 
-  // Left Spinner orbit chevrons (pointing up-left to x=-9.8, z=-7.2)
-  drawChevron(-7.6, -1.2, -0.22, 1.05, '#00D4FF');
-  drawChevron(-8.3, -3.8, -0.22, 1.05, '#FF006E');
+  // Shot 2: Left Twin Ramp
+  drawShotArrow(-4.8, -1.8, -0.18, 1.2, '#00D4FF');
+  drawShotArrow(-5.2, -4.6, -0.10, 1.05, '#00D4FF');
 
-  // Left Drop Bank arrows (pointing left toward x=-10.8)
-  drawChevron(-7.6, 5.2, -1.35, 0.9, '#FF006E');
-  drawChevron(-7.9, 2.6, -1.35, 0.9, '#FFE600');
+  // Shot 3: Center 3-Drop Bank -> Jet Bumper Nest
+  drawShotArrow(0.0, -2.2, 0.0, 1.25, '#FFE600');
+  drawShotArrow(0.0, -5.0, 0.0, 1.1, '#FF1E38');
 
-  // Right Standup Gem arrows (pointing right toward x=+10.4)
-  drawChevron(7.4, 5.0, 1.35, 0.9, '#00D4FF');
-  drawChevron(7.7, 2.4, 1.35, 0.9, '#FFE600');
+  // Shot 4: Right Twin Ramp
+  drawShotArrow(4.8, -1.8, 0.18, 1.2, '#00D4FF');
+  drawShotArrow(5.2, -4.6, 0.10, 1.05, '#00D4FF');
 
-  // Center Aim Chevrons
-  drawChevron(0.0, 14.8, 0.0, 1.1, '#FFE600');
-  drawChevron(0.0, 7.2, 0.0, 0.95, '#00D4FF');
+  // Shot 5: Far-Right Orbit
+  drawShotArrow(7.8, -1.6, 0.34, 1.15, '#FF006E');
+  drawShotArrow(8.6, -4.4, 0.22, 1.0, '#FFE600');
 
-  // 7. Shooter Lane Comic Diagonal Hazard Stripes (right side x in [12.9, 14.7])
+  // 5. Classic Jet Bumper Nest Dashed Rings (3 matching upper-center bumpers)
+  for (const [bx, bz] of [[-3.1, -13.6], [3.1, -13.6], [0.0, -17.4]]) {
+    ctx.beginPath();
+    ctx.ellipse(tx(bx), tz(bz), 1.95 * scX, 1.95 * scZ, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = '#0D0D14';
+    ctx.lineWidth = 5;
+    ctx.setLineDash([12, 9]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // 6. Upper 3 Rollover Lane Inserts (C, M, Y)
+  const laneXs = [-2.8, 0.0, 2.8];
+  const laneCols = ['#00D4FF', '#FFE600', '#FF006E'];
+  laneXs.forEach((lx, idx) => {
+    ctx.fillStyle = laneCols[idx];
+    ctx.fillRect(tx(lx - 0.78), tz(-22.2), 1.56 * scX, 2.9 * scZ);
+    ctx.strokeStyle = '#0D0D14';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(tx(lx - 0.78), tz(-22.2), 1.56 * scX, 2.9 * scZ);
+  });
+
+  // 7. Shooter Lane Clean Geometric Chevron Track (right side x in [11.4, 13.2])
   ctx.save();
   ctx.beginPath();
-  ctx.rect(tx(12.85), tz(-15.0), 1.95 * scX, 39.2 * scZ);
+  ctx.rect(tx(11.35), tz(-14.0), 1.95 * scX, 35.4 * scZ);
   ctx.clip();
   ctx.fillStyle = '#FFE600';
-  ctx.fillRect(tx(12.85), tz(-15.0), 1.95 * scX, 39.2 * scZ);
+  ctx.fillRect(tx(11.35), tz(-14.0), 1.95 * scX, 35.4 * scZ);
   ctx.fillStyle = '#0D0D14';
-  for (let z = -16; z < 26; z += 2.0) {
+  for (let z = -14; z < 23; z += 2.2) {
     ctx.beginPath();
-    ctx.moveTo(tx(12.5), tz(z));
-    ctx.lineTo(tx(15.2), tz(z - 1.0));
-    ctx.lineTo(tx(15.2), tz(z - 0.3));
-    ctx.lineTo(tx(12.5), tz(z + 0.7));
+    ctx.moveTo(tx(11.0), tz(z));
+    ctx.lineTo(tx(13.6), tz(z - 1.0));
+    ctx.lineTo(tx(13.6), tz(z - 0.35));
+    ctx.lineTo(tx(11.0), tz(z + 0.65));
     ctx.closePath();
     ctx.fill();
   }
   ctx.restore();
 
-  // 8. 4 Upper Rollover Lane Stripes (C, M, Y, K at z=-22.0)
-  const laneXs = [-4.2, -1.4, 1.4, 4.2];
-  const laneCols = ['#00D4FF', '#FF006E', '#FFE600', '#FF1E38'];
-  laneXs.forEach((lx, idx) => {
-    ctx.fillStyle = laneCols[idx];
-    ctx.fillRect(tx(lx - 0.8), tz(-23.6), 1.6 * scX, 3.2 * scZ);
-    ctx.strokeStyle = '#0D0D14';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(tx(lx - 0.8), tz(-23.6), 1.6 * scX, 3.2 * scZ);
-  });
-
-  // 9. Drain Warning Band + Inlane Ink Guides
-  ctx.fillStyle = '#FF1E38';
-  ctx.globalAlpha = 0.14;
-  ctx.fillRect(tx(-12.5), tz(20.8), 25.0 * scX, 4.6 * scZ);
-  ctx.globalAlpha = 1.0;
-
+  // 8. Clean Inlane Track Lines & Drain Graphic
   ctx.strokeStyle = '#0D0D14';
   ctx.lineWidth = 6;
   ctx.beginPath();
-  ctx.moveTo(tx(-9.6), tz(15.6));
-  ctx.lineTo(tx(-5.15), tz(19.2));
-  ctx.moveTo(tx(9.6), tz(15.6));
-  ctx.lineTo(tx(5.15), tz(19.2));
+  ctx.moveTo(tx(-8.2), tz(10.0));
+  ctx.lineTo(tx(-8.2), tz(13.4));
+  ctx.lineTo(tx(-4.55), tz(16.8));
+  ctx.moveTo(tx(8.2), tz(10.0));
+  ctx.lineTo(tx(8.2), tz(13.4));
+  ctx.lineTo(tx(4.55), tz(16.8));
   ctx.stroke();
 
   const tex = new THREE.CanvasTexture(canvas);
